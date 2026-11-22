@@ -237,4 +237,55 @@ describe('accountantMessage', () => {
       ),
     );
   });
+
+  it('several statements printed together: each transfer first, then one message for all of them', () => {
+    // Two statements' products and lines, simply put together.
+    const message = accountantMessage(
+      [
+        { title: 'Leather Hoodie', quantity: 1, total_egp: 550 },
+        { title: 'Leather Hoodie', quantity: 2, total_egp: 1100 },
+        { title: 'Cargo Pants', quantity: 1, total_egp: 900 },
+      ],
+      [
+        line({ order_number: '#1501', collected_egp: 550 }),
+        line({ outcome: 'returned_refused', order_number: '#1502', fee_egp: 35 }),
+        line({ order_number: '#1510', collected_egp: 1100 }),
+        line({ order_number: '#1511', collected_egp: 900 }),
+        line({ outcome: 'returned_other', order_number: '#1512', fee_egp: 40 }),
+      ],
+      t,
+      undefined,
+      [
+        { reference: 'CSHP--033113', net_egp: 515 },
+        { reference: 'CSHP--033190', net_egp: 1960 },
+      ],
+    );
+
+    expect(message).toBe(
+      [
+        'CSHP--033113 = 515',
+        'CSHP--033190 = 1,960',
+        '--------------------',
+        'Leather Hoodie * 3 = 1,650',
+        '--------------------',
+        'Cargo Pants * 1 = 900',
+        '--------------------',
+        'اجمالي المنتجات = 2,550',
+        '--------------------',
+        'خصومات',
+        'خساير شحن = 75',
+        '--------------------',
+        'اجمالي الخصومات = 75',
+        '--------------------',
+        'صافي التحويل = 2,475',
+      ].join('\n'),
+    );
+  });
+
+  it('one statement says nothing about statements', () => {
+    const one = accountantMessage([], [line({ tracking_number: 'N1', collected_egp: 100 })], t, undefined, [
+      { reference: 'CSHP--1', net_egp: 100 },
+    ]);
+    expect(one.startsWith('CSHP--1')).toBe(false);
+  });
 });

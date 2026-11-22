@@ -435,7 +435,19 @@
     "shippingLine": "دفع العميل {{paid}} شحن · أخذوا {{charged}}",
     "previewFee": "رسومهم المتوقعة",
     "shippingLoss": "أخذوا للشحن {{amount}} أكثر مما دفعه العملاء.",
-    "shippingProfit": "أخذوا للشحن {{amount}} أقل مما دفعه العملاء."
+    "shippingProfit": "أخذوا للشحن {{amount}} أقل مما دفعه العملاء.",
+    "combined": {
+      "title": "كشف مجمّع",
+      "count": "{{count}} كشوف",
+      "statements": "الكشوف",
+      "reference": "الكشف",
+      "date": "التاريخ",
+      "total": "الإجمالي",
+      "pick": "اختيار {{reference}} للطباعة المجمّعة",
+      "picked": "{{count}} كشوف مختارة",
+      "open": "طباعة مجمّعة",
+      "clear": "إلغاء الاختيار"
+    }
   },
   "settlementOutcome": {
     "delivered": "تم التسليم والتحصيل",

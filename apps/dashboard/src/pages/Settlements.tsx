@@ -28,6 +28,7 @@ import {
   type ProductRow,
   type StatementLine,
 } from '../components/AccountantSummary';
+import { CombinedStatements } from '../components/CombinedStatements';
 
 interface ParcelPreview {
   found: boolean;
@@ -147,6 +148,9 @@ export function Settlements() {
   const [checks, setChecks] = useState<CheckRow[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // Statements ticked to print together, and whether that sheet is open.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [combining, setCombining] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
@@ -175,6 +179,10 @@ export function Settlements() {
     return <EmptyState title={t('auth.noAccess')} />;
   }
 
+  if (combining && picked.length > 0) {
+    return <CombinedStatements ids={picked} onClose={() => setCombining(false)} />;
+  }
+
   if (openId) {
     return (
       <SettlementDetail
@@ -190,7 +198,7 @@ export function Settlements() {
   if (!list) return <ListSkeleton label={t('app.loading')} />;
 
   return (
-    <div className="space-y-4">
+    <div className={cx('space-y-4', picked.length > 0 && 'pb-20 sm:pb-0')}>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-extrabold">{t('settlements.title')}</h1>
         <Button className="ms-auto" onClick={() => setCreating(true)}>
@@ -205,7 +213,18 @@ export function Settlements() {
       ) : (
         <div className="space-y-3">
           {list.map((row) => (
-            <Card key={row.id}>
+            <Card key={row.id} className={cx('flex items-center gap-3', picked.includes(row.id) && 'border-duch-ink')}>
+              <input
+                type="checkbox"
+                className="size-5 shrink-0 accent-duch-ink"
+                checked={picked.includes(row.id)}
+                aria-label={t('settlements.combined.pick', { reference: row.reference ?? '—' })}
+                onChange={(event) =>
+                  setPicked((current) =>
+                    event.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id),
+                  )
+                }
+              />
               <button
                 type="button"
                 onClick={() => setOpenId(row.id)}
@@ -326,6 +345,30 @@ export function Settlements() {
         }}
         onError={setError}
       />
+
+      {/* Ticked: print them as one statement, with one message for the
+          accountant. Above the phone's bottom menu, within thumb reach. */}
+      {picked.length > 0 ? (
+        <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-30 flex flex-wrap items-center gap-2 rounded-xl border border-duch-line bg-white p-2 shadow-lg sm:sticky sm:inset-x-auto sm:bottom-4">
+          <span className="px-2 text-sm font-bold">{t('settlements.combined.picked', { count: picked.length })}</span>
+          <span className="tabular text-xs text-stone-500">
+            {formatEGP(sumMoney(list.filter((row) => picked.includes(row.id)).map((row) => Number(row.net_egp))), locale)}
+          </span>
+          <div className="ms-auto flex gap-2">
+            <Button className="min-h-10 px-3 text-xs" onClick={() => setCombining(true)}>
+              {t('settlements.combined.open')}
+            </Button>
+            <button
+              type="button"
+              aria-label={t('settlements.combined.clear')}
+              onClick={() => setPicked([])}
+              className="flex size-10 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -43,20 +43,37 @@ const RULE = '--------------------';
 // The shared rounding, under the name this file always used.
 const cents = toPiastres;
 
+/** One statement in a combined message: its reference, and what it transferred. */
+export interface MessageStatement {
+  reference: string | null;
+  net_egp: number;
+}
+
 /**
  * `goods` is what the delivered orders came to after their own discounts
  * (v_settlement_breakdown.goods_egp): the products less it is what customers
  * were let off, which is otherwise indistinguishable from a short collection.
+ *
+ * `statements`, when there are two or more, makes it one message for several
+ * statements printed together: it opens with each statement and what it
+ * transferred - the bank shows each as a transfer of its own - and everything
+ * after is the statements added together, down to the combined net.
  */
 export function accountantMessage(
   products: MessageProduct[],
   lines: MessageLine[],
   t: (key: string) => string,
   goods?: number,
+  statements?: MessageStatement[],
 ): string {
   const n = (value: number) => PLAIN_NUMBER.format(cents(value));
   const out: string[] = [];
   let listed = 0;
+
+  if (statements && statements.length > 1) {
+    for (const statement of statements) out.push(`${statement.reference ?? '—'} = ${n(Number(statement.net_egp))}`);
+    out.push(RULE);
+  }
 
   // One line per product, whatever prices it sold at.
   const byProduct = new Map<string, { quantity: number; total: number }>();

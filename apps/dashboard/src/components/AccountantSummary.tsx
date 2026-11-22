@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { formatDate, formatEGP } from '@duch/shared';
 import { useLocale } from '../i18n';
 import { accountantMessage } from '../lib/accountantMessage';
+import { copyText } from '../lib/clipboard';
 import { Button, Card, EmptyState } from './ui';
 
 export interface StatementLine {
@@ -91,49 +92,10 @@ export function AccountantSummary({
     [products, lines, t, breakdown],
   );
 
-  /**
-   * Copying has to work from a phone on the shop wifi.
-   *
-   * navigator.clipboard only exists on a secure origin, and the dev server is
-   * plain http on a LAN address - so on the very device this message gets sent
-   * from, the modern API is simply absent. Without a fallback the button would
-   * do nothing at all, silently.
-   *
-   * So: use the real API where it exists, fall back to selecting the textarea
-   * and the old execCommand, and if even that fails leave the text selected
-   * and say so, because a selected block the person copies by hand still gets
-   * the job done.
-   */
   async function copy() {
-    const area = messageBox.current;
-
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(message);
-        setStatus('copied');
-        setTimeout(() => setStatus('idle'), 2000);
-        return;
-      }
-    } catch {
-      // Fall through to the selection route below.
-    }
-
-    if (area) {
-      area.focus();
-      area.select();
-      area.setSelectionRange(0, message.length);
-      try {
-        if (document.execCommand('copy')) {
-          setStatus('copied');
-          setTimeout(() => setStatus('idle'), 2000);
-          return;
-        }
-      } catch {
-        // Nothing left to try; the text is selected either way.
-      }
-    }
-
-    setStatus('selected');
+    const result = await copyText(message, messageBox.current);
+    setStatus(result);
+    if (result === 'copied') setTimeout(() => setStatus('idle'), 2000);
   }
 
   if (!breakdown) return null;

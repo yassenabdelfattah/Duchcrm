@@ -435,7 +435,19 @@
     "shippingLine": "Customer paid {{paid}} shipping · charged {{charged}}",
     "previewFee": "Expected fee",
     "shippingLoss": "They charged {{amount}} more for shipping than customers paid.",
-    "shippingProfit": "They charged {{amount}} less for shipping than customers paid."
+    "shippingProfit": "They charged {{amount}} less for shipping than customers paid.",
+    "combined": {
+      "title": "Combined statement",
+      "count": "{{count}} statements",
+      "statements": "Statements",
+      "reference": "Statement",
+      "date": "Date",
+      "total": "Total",
+      "pick": "Choose {{reference}} to print together",
+      "picked": "{{count}} statements chosen",
+      "open": "Print together",
+      "clear": "Clear the choice"
+    }
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",
