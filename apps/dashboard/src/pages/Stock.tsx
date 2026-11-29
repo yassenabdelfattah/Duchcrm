@@ -9,6 +9,7 @@ import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import type { StaffIdentity } from '../providers/authProvider';
 import { StockOutDialog, StockOutList, type PickRow } from '../components/StockOut';
 import { PiecesOut } from '../components/PiecesOut';
+import { StockBalance } from '../components/StockBalance';
 import { ScanButton } from '../components/ScanButton';
 import {
   Badge,
@@ -97,9 +98,9 @@ export function Stock() {
   // A link from the home screen can open the stock-out tab (?tab=out) or a
   // stock filter (?state=low).
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<'products' | 'out' | 'pieces'>(() => {
+  const [tab, setTab] = useState<'products' | 'out' | 'pieces' | 'balance'>(() => {
     const linked = params.get('tab');
-    return linked === 'out' || linked === 'pieces' ? linked : 'products';
+    return linked === 'out' || linked === 'pieces' || linked === 'balance' ? linked : 'products';
   });
   const [rows, setRows] = useState<VariantRow[] | null>(null);
   const [meta, setMeta] = useState<Map<string, ProductMeta>>(new Map());
@@ -345,7 +346,7 @@ export function Stock() {
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
       <div className="flex gap-1.5">
-        {(['products', 'out', 'pieces'] as const)
+        {(['products', 'out', 'pieces', 'balance'] as const)
           .filter((key) => key !== 'pieces' || maySeeOrders)
           .map((key) => (
           <button
@@ -368,6 +369,8 @@ export function Stock() {
       {tab === 'out' ? <StockOutList mayAdjust={mayAdjust} reloadToken={reloadToken} /> : null}
 
       {tab === 'pieces' && maySeeOrders ? <PiecesOut /> : null}
+
+      {tab === 'balance' ? <StockBalance mayAdjust={mayAdjust} /> : null}
 
       {tab === 'products' ? (
         <>

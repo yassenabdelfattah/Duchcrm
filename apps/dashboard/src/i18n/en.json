@@ -1238,6 +1238,7 @@
     },
     "reason": {
       "photoshoot": "Photoshoot",
+      "factory": "Factory",
       "gift": "Gift",
       "damaged": "Damaged",
       "other": "Other reason"
@@ -1281,7 +1282,8 @@
     "tab": {
       "products": "Products",
       "out": "Taken out",
-      "pieces": "Where pieces are"
+      "pieces": "Where pieces are",
+      "balance": "Starting balance"
     },
     "searchPlaceholder": "Search by name, SKU or barcode",
     "allTypes": "All types",
@@ -1786,5 +1788,39 @@
     },
     "with": "with {{name}}",
     "dueBack": "due back {{date}}"
+  },
+  "balance": {
+    "help": "Type the balance each size started with, and the system works out: starting + made − sold + came back − taken out = what should be there. If there is less than that, pieces went missing that nobody can account for. Saving a balance does not change stock.",
+    "notReady": "The starting balance needs the database update first (supabase db push). It works by itself after that.",
+    "enter": "Enter starting balances",
+    "enterHelp": "Type the real count of each size you counted. Sizes left empty are not saved. The grey number is what the system holds now.",
+    "day": "Balance as of",
+    "dayHint": "Empty = counted just now. A day = from the start of that day.",
+    "note": "Note",
+    "notePlaceholder": "Start-of-month count, say",
+    "search": "Product or SKU",
+    "systemHas": "System: {{count}}",
+    "typedCount": "{{count}} sizes typed",
+    "save": "Save balances",
+    "saved": "Saved the balance of {{count}} sizes.",
+    "nothingTyped": "Type the balance of at least one size.",
+    "wholeNumbers": "A balance is a whole number, zero or more.",
+    "empty": "No starting balance yet. Press \"Enter starting balances\" to begin.",
+    "missingTotal": "{{count}} pieces missing",
+    "extraTotal": "{{count}} pieces extra",
+    "allThere": "All accounted for",
+    "missing": "{{count}} missing",
+    "extra": "{{count}} extra",
+    "col": {
+      "size": "Size",
+      "starting": "Start",
+      "made": "Made",
+      "sold": "Sold",
+      "cameBack": "Back",
+      "takenOut": "Out",
+      "expected": "Expected",
+      "onHand": "On hand",
+      "gap": "Gap"
+    }
   }
 }

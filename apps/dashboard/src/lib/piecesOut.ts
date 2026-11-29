@@ -24,7 +24,7 @@ export const PIECE_STATES: PieceState[] = ['here', 'away', 'road', 'customer', '
 /** A stock-out still waiting for pieces to come back, as v_stock_outs gives it. */
 export interface StockOutRow {
   id: string;
-  reason: 'photoshoot' | 'gift' | 'damaged' | 'other';
+  reason: 'photoshoot' | 'factory' | 'gift' | 'damaged' | 'other';
   reason_text: string | null;
   taken_by: string | null;
   return_by: string | null;

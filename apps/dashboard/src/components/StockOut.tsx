@@ -28,8 +28,8 @@ import { ScanButton } from './ScanButton';
  * drops the number at once. See the stock_out migration.
  */
 
-type OutReason = 'photoshoot' | 'gift' | 'damaged' | 'other';
-const REASONS: OutReason[] = ['photoshoot', 'gift', 'damaged', 'other'];
+type OutReason = 'photoshoot' | 'factory' | 'gift' | 'damaged' | 'other';
+const REASONS: OutReason[] = ['photoshoot', 'factory', 'gift', 'damaged', 'other'];
 
 type OutStatus = 'out' | 'overdue' | 'returned' | 'kept' | 'gone';
 
@@ -366,8 +366,8 @@ export function StockOutDialog({
 
   function chooseReason(next: OutReason) {
     setReason(next);
-    // A photoshoot usually comes back; a gift or a damaged piece does not.
-    setExpectsReturn(next === 'photoshoot');
+    // A photoshoot or the factory usually sends it back; a gift or a damaged piece does not.
+    setExpectsReturn(next === 'photoshoot' || next === 'factory');
   }
 
   const total = picked.reduce((sum, item) => sum + item.take, 0);
@@ -385,17 +385,26 @@ export function StockOutDialog({
     setBusy(true);
     setError(null);
 
-    const { error: rpcError } = await supabase.rpc('record_stock_out', {
-      p_location_id: locationId,
-      p_reason: reason,
-      p_reason_text: reason === 'other' ? reasonText.trim() : null,
-      p_items: picked.map((item) => ({ variant_id: item.variant_id, quantity: item.take })),
-      p_taken_by: takenBy.trim() || null,
-      p_note: note.trim() || null,
-      p_expects_return: expectsReturn,
-      p_return_by: expectsReturn && returnBy ? returnBy : null,
-      p_idempotency_key: idempotencyKey.current,
-    });
+    const send = (asReason: OutReason, reasonWords: string | null) =>
+      supabase.rpc('record_stock_out', {
+        p_location_id: locationId,
+        p_reason: asReason,
+        p_reason_text: reasonWords,
+        p_items: picked.map((item) => ({ variant_id: item.variant_id, quantity: item.take })),
+        p_taken_by: takenBy.trim() || null,
+        p_note: note.trim() || null,
+        p_expects_return: expectsReturn,
+        p_return_by: expectsReturn && returnBy ? returnBy : null,
+        p_idempotency_key: idempotencyKey.current,
+      });
+
+    let { error: rpcError } = await send(reason, reason === 'other' ? reasonText.trim() : null);
+    // A database not yet given the factory reason (20261129090000) refuses the
+    // value outright, and nothing was taken. Recorded the way it was before:
+    // "other", in words.
+    if (rpcError && reason === 'factory' && /stock_out_reason/.test(rpcError.message)) {
+      ({ error: rpcError } = await send('other', t('stockOut.reason.factory')));
+    }
 
     setBusy(false);
 
