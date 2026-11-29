@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { piecesByProduct } from '../apps/dashboard/src/lib/piecesOut';
+import { piecesByProduct, type StockOutRow } from '../apps/dashboard/src/lib/piecesOut';
 import type { OrderItem, OrderRow } from '../apps/dashboard/src/pages/orders/model';
 
 const item = (fields: Partial<OrderItem>): OrderItem => ({
@@ -36,9 +36,9 @@ describe('piecesByProduct', () => {
       order({ order_number: '#3', stage: 'delivered', fulfillment_status: 'delivered', items: [item({ quantity: 2, total_egp: 2000 })] }),
     ]);
 
-    expect(hoodie!.counts).toEqual({ here: 1, road: 1, customer: 2, returning: 0, back: 0 });
+    expect(hoodie!.counts).toEqual({ here: 1, away: 0, road: 1, customer: 2, returning: 0, back: 0 });
     expect(hoodie!.out).toBe(4);
-    expect(hoodie!.pieces.map((p) => [p.order.order_number, p.state, p.paid])).toEqual([
+    expect(hoodie!.pieces.map((p) => [p.order?.order_number, p.state, p.paid])).toEqual([
       ['#1', 'here', true],
       ['#2', 'road', false],
       ['#3', 'customer', false],
@@ -57,7 +57,7 @@ describe('piecesByProduct', () => {
       }),
     ]);
 
-    expect(hoodie!.counts).toEqual({ here: 0, road: 0, customer: 2, returning: 1, back: 1 });
+    expect(hoodie!.counts).toEqual({ here: 0, away: 0, road: 0, customer: 2, returning: 1, back: 1 });
     // Home again is not out; only the two kept pieces are still owed for.
     expect(hoodie!.out).toBe(3);
     expect(hoodie!.unpaidValue).toBe(2000);
@@ -83,6 +83,39 @@ describe('piecesByProduct', () => {
     expect(groups.map((g) => [g.title, g.out])).toEqual([
       ['Leather Hoodie', 2],
       ['Cargo Pants', 1],
+    ]);
+  });
+
+  it('pieces taken out and expected back are away, with whoever has them; gifts are not listed', () => {
+    const out = (fields: Partial<StockOutRow>): StockOutRow => ({
+      id: 'so',
+      reason: 'other',
+      reason_text: 'مصنع',
+      taken_by: 'المصنع',
+      return_by: null,
+      created_at: '2026-11-25T10:00:00Z',
+      status: 'out',
+      lines: [{ sku: 'LH-M', title: 'Leather Hoodie', size: 'M', color: 'أسود', quantity: 5, returned: 2 }],
+      ...fields,
+    });
+
+    const [hoodie] = piecesByProduct(
+      [order({ order_number: '#1' })],
+      [
+        out({ id: 'factory' }),
+        out({ id: 'late', status: 'overdue', lines: [{ sku: 'LH-L', title: 'Leather Hoodie', size: 'L', color: null, quantity: 1, returned: 0 }] }),
+        out({ id: 'gift', reason: 'gift', status: 'gone' }),
+        out({ id: 'done', status: 'returned' }),
+      ],
+    );
+
+    expect(hoodie!.counts.away).toBe(4);
+    expect(hoodie!.out).toBe(5);
+    expect(hoodie!.unpaidValue).toBe(1000);
+    const away = hoodie!.pieces.filter((p) => p.state === 'away');
+    expect(away.map((p) => [p.stockOut?.id, p.quantity, p.variant])).toEqual([
+      ['factory', 3, 'M / أسود'],
+      ['late', 1, 'L'],
     ]);
   });
 });

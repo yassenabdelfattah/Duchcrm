@@ -10,16 +10,37 @@ import { isClosed } from '../pages/orders/model';
  * Built from v_order_list rows, whose `items` already say how many of each
  * line came back (checked in) and how many are on their way back. The rest
  * of a line is wherever its order is.
+ *
+ * And the pieces taken off the shelf without an order that are expected
+ * back and not back yet - at the factory, at a photoshoot (the owner,
+ * 2026-11-29) - from v_stock_outs: "away", with whoever has them.
  */
 
-export type PieceState = 'here' | 'road' | 'customer' | 'returning' | 'back';
+export type PieceState = 'here' | 'away' | 'road' | 'customer' | 'returning' | 'back';
 
 /** The order the states read in, from "not gone yet" to "home again". */
-export const PIECE_STATES: PieceState[] = ['here', 'road', 'customer', 'returning', 'back'];
+export const PIECE_STATES: PieceState[] = ['here', 'away', 'road', 'customer', 'returning', 'back'];
+
+/** A stock-out still waiting for pieces to come back, as v_stock_outs gives it. */
+export interface StockOutRow {
+  id: string;
+  reason: 'photoshoot' | 'gift' | 'damaged' | 'other';
+  reason_text: string | null;
+  taken_by: string | null;
+  return_by: string | null;
+  created_at: string;
+  status: string;
+  lines: Array<{ sku: string; title: string; size: string | null; color: string | null; quantity: number; returned: number }> | null;
+}
 
 export interface Piece {
   key: string;
-  order: OrderRow;
+  /** The order it went out on; null for a piece taken out without one. */
+  order: OrderRow | null;
+  /** The stock-out it went out on; null for a piece sold. */
+  stockOut: StockOutRow | null;
+  /** Since when it has been where it is. */
+  since: string;
   sku: string;
   variant: string | null;
   quantity: number;
@@ -33,7 +54,7 @@ export interface ProductPieces {
   title: string;
   pieces: Piece[];
   counts: Record<PieceState, number>;
-  /** Pieces not back home: here, on the road, with a customer, or coming back. */
+  /** Pieces not back home: here, away (factory, photoshoot), on the road, with a customer, or coming back. */
   out: number;
   unpaidValue: number;
 }
@@ -54,7 +75,15 @@ function stateOf(order: OrderRow): PieceState | null {
   }
 }
 
-export function piecesByProduct(orders: OrderRow[]): ProductPieces[] {
+const emptyGroup = (title: string): ProductPieces => ({
+  title,
+  pieces: [],
+  counts: { here: 0, away: 0, road: 0, customer: 0, returning: 0, back: 0 },
+  out: 0,
+  unpaidValue: 0,
+});
+
+export function piecesByProduct(orders: OrderRow[], stockOuts: StockOutRow[] = []): ProductPieces[] {
   const products = new Map<string, ProductPieces>();
 
   for (const order of orders) {
@@ -78,13 +107,7 @@ export function piecesByProduct(orders: OrderRow[]): ProductPieces[] {
 
       let group = products.get(item.title);
       if (!group) {
-        group = {
-          title: item.title,
-          pieces: [],
-          counts: { here: 0, road: 0, customer: 0, returning: 0, back: 0 },
-          out: 0,
-          unpaidValue: 0,
-        };
+        group = emptyGroup(item.title);
         products.set(item.title, group);
       }
 
@@ -94,6 +117,8 @@ export function piecesByProduct(orders: OrderRow[]): ProductPieces[] {
         group.pieces.push({
           key: `${order.id}:${index}:${state}`,
           order,
+          stockOut: null,
+          since: order.stage_since,
           sku: item.sku,
           variant: item.variant_title,
           quantity: count,
@@ -106,15 +131,43 @@ export function piecesByProduct(orders: OrderRow[]): ProductPieces[] {
     }
   }
 
+  // Out without an order and expected back: whatever has not come back yet.
+  // A gift, or pieces given up on, are not coming back and are not listed.
+  for (const out of stockOuts) {
+    if (out.status !== 'out' && out.status !== 'overdue') continue;
+    for (const [index, line] of (out.lines ?? []).entries()) {
+      const count = Number(line.quantity) - Number(line.returned ?? 0);
+      if (count <= 0) continue;
+      let group = products.get(line.title);
+      if (!group) {
+        group = emptyGroup(line.title);
+        products.set(line.title, group);
+      }
+      group.pieces.push({
+        key: `out:${out.id}:${index}`,
+        order: null,
+        stockOut: out,
+        since: out.created_at,
+        sku: line.sku,
+        variant: [line.size, line.color].filter(Boolean).join(' / ') || null,
+        quantity: count,
+        state: 'away',
+        paid: false,
+        unpaidValue: 0,
+      });
+      group.counts.away += count;
+    }
+  }
+
   return [...products.values()]
     .map((group) => ({
       ...group,
-      out: group.counts.here + group.counts.road + group.counts.customer + group.counts.returning,
+      out: group.counts.here + group.counts.away + group.counts.road + group.counts.customer + group.counts.returning,
       unpaidValue: sumMoney(group.pieces.map((piece) => piece.unpaidValue)),
       pieces: [...group.pieces].sort(
         (a, b) =>
           PIECE_STATES.indexOf(a.state) - PIECE_STATES.indexOf(b.state) ||
-          new Date(a.order.stage_since).getTime() - new Date(b.order.stage_since).getTime(),
+          new Date(a.since).getTime() - new Date(b.since).getTime(),
       ),
     }))
     .sort((a, b) => b.out - a.out || b.unpaidValue - a.unpaidValue || a.title.localeCompare(b.title));

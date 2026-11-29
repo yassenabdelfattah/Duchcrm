@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown } from 'lucide-react';
-import { cairoDatePlusDays, cairoStartOfDayISO, formatEGP } from '@duch/shared';
+import { cairoDatePlusDays, cairoStartOfDayISO, formatDate, formatEGP } from '@duch/shared';
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
-import { PIECE_STATES, piecesByProduct, type PieceState } from '../lib/piecesOut';
+import { PIECE_STATES, piecesByProduct, type PieceState, type StockOutRow } from '../lib/piecesOut';
 import { sinceLabel, whereNow, type OrderRow } from '../pages/orders/model';
 import { useLocale } from '../i18n';
 import { Card, Code, EmptyState, ErrorNote, Input, ListSkeleton, StatusPill, cx, type StatusTone } from './ui';
@@ -12,13 +12,16 @@ import { Card, Code, EmptyState, ErrorNote, Input, ListSkeleton, StatusPill, cx,
 /**
  * Every piece sold, by product: where it is and whether it is paid (the
  * owner, 2026-11-29). Orders not finished yet, and - on request - those
- * finished in the last 30 days, so a paid delivery can be checked too.
+ * finished in the last 30 days, so a paid delivery can be checked too. And
+ * the pieces taken out without an order that are due back - at the
+ * factory, at a photoshoot - with whoever has them.
  */
 
 const PAGE = 1000;
 
 const STATE_TONE: Record<PieceState, StatusTone> = {
   here: 'wait',
+  away: 'wait',
   road: 'road',
   customer: 'done',
   returning: 'back',
@@ -44,9 +47,16 @@ async function readOrders(finished: boolean): Promise<OrderRow[]> {
   }
 }
 
+/** Why it went out, in words: the reason typed in, for "other". */
+const outReason = (out: StockOutRow, t: (key: string) => string) =>
+  out.reason === 'other' ? (out.reason_text ?? t('stockOut.reason.other')) : t(`stockOut.reason.${out.reason}`);
+
 export function PiecesOut() {
   const { t, locale } = useLocale();
   const [open, setOpen] = useState<OrderRow[] | null>(null);
+  // Out without an order and due back. Read only for whoever sees stock;
+  // anyone else simply gets none.
+  const [away, setAway] = useState<StockOutRow[]>([]);
   const [finished, setFinished] = useState<OrderRow[]>([]);
   const [withFinished, setWithFinished] = useState(false);
   const [search, setSearch] = useState('');
@@ -58,6 +68,14 @@ export function PiecesOut() {
     readOrders(false)
       .then((rows) => !cancelled && setOpen(rows))
       .catch((caught) => !cancelled && setError(arabicError(caught)));
+    supabase
+      .from('v_stock_outs')
+      .select('id, reason, reason_text, taken_by, return_by, created_at, status, lines')
+      .in('status', ['out', 'overdue'])
+      .order('created_at', { ascending: true })
+      .then(({ data }) => {
+        if (!cancelled) setAway((data ?? []) as StockOutRow[]);
+      });
     return () => {
       cancelled = true;
     };
@@ -76,7 +94,7 @@ export function PiecesOut() {
 
   const term = search.trim().toLowerCase();
   const groups = useMemo(() => {
-    const all = piecesByProduct([...(open ?? []), ...(withFinished ? finished : [])]);
+    const all = piecesByProduct([...(open ?? []), ...(withFinished ? finished : [])], away);
     if (!term) return all;
     // A product by its name or a SKU; or the products in one order or for one customer.
     return all
@@ -85,17 +103,20 @@ export function PiecesOut() {
           ? group
           : {
               ...group,
-              pieces: group.pieces.filter(
-                (piece) =>
-                  piece.sku.toLowerCase().includes(term) ||
-                  piece.order.order_number.toLowerCase().includes(term) ||
-                  (piece.order.customer_name ?? '').toLowerCase().includes(term) ||
-                  (piece.order.customer_phone ?? '').includes(term),
+              pieces: group.pieces.filter((piece) =>
+                [
+                  piece.sku,
+                  piece.order?.order_number,
+                  piece.order?.customer_name,
+                  piece.order?.customer_phone,
+                  piece.stockOut?.taken_by,
+                  piece.stockOut?.reason_text,
+                ].some((text) => (text ?? '').toLowerCase().includes(term)),
               ),
             },
       )
       .filter((group) => group.pieces.length > 0);
-  }, [open, finished, withFinished, term]);
+  }, [open, finished, withFinished, away, term]);
 
   if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!open) return <ListSkeleton label={t('app.loading')} />;
@@ -166,7 +187,38 @@ export function PiecesOut() {
                 {isOpen ? (
                   <ul className="divide-y divide-duch-line border-t border-duch-line">
                     {group.pieces.map((piece) => {
-                      const where = whereNow(piece.order, t);
+                      if (piece.stockOut) {
+                        const out = piece.stockOut;
+                        const late = out.status === 'overdue';
+                        return (
+                          <li key={piece.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+                            <span className="tabular w-8 shrink-0 text-center font-bold">×{piece.quantity}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex flex-wrap items-baseline gap-x-2">
+                                {piece.variant ? <bdi className="font-semibold">{piece.variant}</bdi> : null}
+                                <Code className="text-xs text-stone-500">{piece.sku}</Code>
+                              </span>
+                              <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-stone-600">
+                                <bdi className="font-semibold">{outReason(out, t)}</bdi>
+                                {out.taken_by ? <bdi>{t('pieces.with', { name: out.taken_by })}</bdi> : null}
+                              </span>
+                            </span>
+                            <span className="flex shrink-0 flex-wrap items-center justify-end gap-2 text-xs">
+                              <StatusPill tone={late ? 'back' : 'wait'}>
+                                {late ? t('stockOut.status.overdue') : t('pieces.state.away')}
+                              </StatusPill>
+                              <span className="text-stone-500">{sinceLabel(piece.since, t)}</span>
+                              {out.return_by ? (
+                                <span className={cx(late ? 'font-semibold text-red-700' : 'text-stone-500')}>
+                                  {t('pieces.dueBack', { date: formatDate(out.return_by, locale) })}
+                                </span>
+                              ) : null}
+                            </span>
+                          </li>
+                        );
+                      }
+                      const order = piece.order!;
+                      const where = whereNow(order, t);
                       return (
                         <li key={piece.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
                           <span className="tabular w-8 shrink-0 text-center font-bold">×{piece.quantity}</span>
@@ -177,12 +229,12 @@ export function PiecesOut() {
                             </span>
                             <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-stone-600">
                               <Link
-                                to={`/orders?q=${encodeURIComponent(piece.order.order_number)}`}
+                                to={`/orders?q=${encodeURIComponent(order.order_number)}`}
                                 className="font-semibold underline decoration-stone-300 underline-offset-2"
                               >
-                                <Code>{piece.order.order_number}</Code>
+                                <Code>{order.order_number}</Code>
                               </Link>
-                              <bdi>{piece.order.customer_name ?? t('queue.walkIn')}</bdi>
+                              <bdi>{order.customer_name ?? t('queue.walkIn')}</bdi>
                             </span>
                           </span>
                           <span className="flex shrink-0 flex-wrap items-center justify-end gap-2 text-xs">
@@ -193,7 +245,7 @@ export function PiecesOut() {
                             ) : (
                               <StatusPill tone={where.tone}>{where.label}</StatusPill>
                             )}
-                            <span className="text-stone-500">{sinceLabel(piece.order.stage_since, t)}</span>
+                            <span className="text-stone-500">{sinceLabel(order.stage_since, t)}</span>
                             {piece.state === 'returning' || piece.state === 'back' ? null : piece.paid ? (
                               <span className="font-semibold text-emerald-700">{t('paymentStatus.paid')}</span>
                             ) : (

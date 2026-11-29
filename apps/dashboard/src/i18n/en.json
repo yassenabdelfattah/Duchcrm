@@ -1771,17 +1771,20 @@
     "reservesHelp": "Type the amount per piece to put it on every product ticked. Leave it empty and each product keeps its own. Zero removes it. It is not counted in the log's manufacturing cost."
   },
   "pieces": {
-    "help": "Every piece sold whose story is not finished: where it is now, and whether it is paid. Tap a product for its pieces and their orders.",
+    "help": "Every piece sold, or taken to the factory or a shoot, whose story is not finished: where it is, with whom, and whether it is paid. Tap a product for its pieces.",
     "search": "Product, SKU, order number or customer",
     "withFinished": "Also finished in the last 30 days",
     "empty": "No pieces out right now.",
     "unpaid": "{{amount}} unpaid",
     "state": {
       "here": "Here",
+      "away": "Taken out",
       "road": "On the road",
       "customer": "With customer",
       "returning": "Coming back",
       "back": "Back in stock"
-    }
+    },
+    "with": "with {{name}}",
+    "dueBack": "due back {{date}}"
   }
 }
