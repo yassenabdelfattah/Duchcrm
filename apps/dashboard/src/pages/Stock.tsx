@@ -8,6 +8,7 @@ import { useLocale } from '../i18n';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import type { StaffIdentity } from '../providers/authProvider';
 import { StockOutDialog, StockOutList, type PickRow } from '../components/StockOut';
+import { PiecesOut } from '../components/PiecesOut';
 import { ScanButton } from '../components/ScanButton';
 import {
   Badge,
@@ -90,11 +91,16 @@ export function Stock() {
   const { data: identity } = useGetIdentity<StaffIdentity>();
   const mayAdjust = can(identity?.permissions, 'stock.adjust');
   const mayImport = can(identity?.permissions, 'products.manage');
+  // Where the pieces sold are names customers and payments: for whoever sees orders.
+  const maySeeOrders = can(identity?.permissions, 'orders.read');
 
   // A link from the home screen can open the stock-out tab (?tab=out) or a
   // stock filter (?state=low).
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<'products' | 'out'>(() => (params.get('tab') === 'out' ? 'out' : 'products'));
+  const [tab, setTab] = useState<'products' | 'out' | 'pieces'>(() => {
+    const linked = params.get('tab');
+    return linked === 'out' || linked === 'pieces' ? linked : 'products';
+  });
   const [rows, setRows] = useState<VariantRow[] | null>(null);
   const [meta, setMeta] = useState<Map<string, ProductMeta>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -339,7 +345,9 @@ export function Stock() {
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
       <div className="flex gap-1.5">
-        {(['products', 'out'] as const).map((key) => (
+        {(['products', 'out', 'pieces'] as const)
+          .filter((key) => key !== 'pieces' || maySeeOrders)
+          .map((key) => (
           <button
             key={key}
             type="button"
@@ -358,6 +366,8 @@ export function Stock() {
       </div>
 
       {tab === 'out' ? <StockOutList mayAdjust={mayAdjust} reloadToken={reloadToken} /> : null}
+
+      {tab === 'pieces' && maySeeOrders ? <PiecesOut /> : null}
 
       {tab === 'products' ? (
         <>
