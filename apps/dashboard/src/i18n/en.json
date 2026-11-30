@@ -1795,7 +1795,7 @@
     "enter": "Enter starting balances",
     "enterHelp": "Type the real count of each size you counted. Sizes left empty are not saved. The grey number is what the system holds now.",
     "day": "Balance as of",
-    "dayHint": "Empty = counted just now. A day = from the start of that day.",
+    "dayHint": "Empty = this is what is on the shelf right now, and nothing sold before counts. For a quantity you received earlier, pick the day after it arrived.",
     "note": "Note",
     "notePlaceholder": "Start-of-month count, say",
     "search": "Product or SKU",
@@ -1821,6 +1821,16 @@
       "expected": "Expected",
       "onHand": "On hand",
       "gap": "Gap"
-    }
+    },
+    "edit": "Edit",
+    "editTitle": "Edit the balance of {{title}}",
+    "dateHelp": "The balance is what was on the shelf at the start of that day. Everything sold, returned, taken out or received after it counts. If this is the quantity you received, pick the day after it arrived so it is not counted twice.",
+    "emptyRemoves": "Leave a size empty to remove its balance.",
+    "saveCorrection": "Save changes",
+    "corrected": "Balance updated.",
+    "delete": "Delete balance",
+    "deleteConfirm": "This deletes the starting balance of every size of {{title}}. Stock does not change.",
+    "deleteYes": "Yes, delete",
+    "deleted": "Deleted the balance of {{title}}."
   }
 }

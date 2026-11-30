@@ -3,7 +3,7 @@ import { cairoDate, cairoStartOfDayISO, compareVariants, formatDateTime } from '
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
 import { useLocale } from '../i18n';
-import { Button, Card, EmptyState, ErrorNote, Field, Input, ListSkeleton, cx, toast } from './ui';
+import { Button, Card, EmptyState, ErrorNote, Field, Input, ListSkeleton, Modal, cx, toast } from './ui';
 
 /**
  * A starting balance per size, and the gap: pieces nobody can account for
@@ -59,6 +59,8 @@ export function StockBalance({ mayAdjust }: { mayAdjust: boolean }) {
   const [notReady, setNotReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  // The product whose balances are being corrected.
+  const [correcting, setCorrecting] = useState<{ title: string; items: BalanceRow[] } | null>(null);
 
   const load = useCallback(async () => {
     const { data, error: queryError } = await supabase.from('v_stock_balance').select('*').limit(5000);
@@ -127,9 +129,16 @@ export function StockBalance({ mayAdjust }: { mayAdjust: boolean }) {
       ) : (
         groups.map((group) => (
           <Card key={group.title} className="overflow-x-auto p-0">
-            <p className="border-b border-duch-line px-4 py-2 font-bold">
-              <bdi>{group.title}</bdi>
-            </p>
+            <div className="flex items-center gap-2 border-b border-duch-line px-4 py-2">
+              <p className="min-w-0 flex-1 font-bold">
+                <bdi>{group.title}</bdi>
+              </p>
+              {mayAdjust ? (
+                <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setCorrecting(group)}>
+                  {t('balance.edit')}
+                </Button>
+              ) : null}
+            </div>
             <table className="w-full min-w-[40rem] text-sm">
               <thead className="text-xs text-stone-500">
                 <tr>
@@ -184,7 +193,147 @@ export function StockBalance({ mayAdjust }: { mayAdjust: boolean }) {
           </Card>
         ))
       )}
+
+      {correcting ? (
+        <CorrectBalances
+          title={correcting.title}
+          items={correcting.items}
+          onClose={() => setCorrecting(null)}
+          onSaved={(message) => {
+            setCorrecting(null);
+            toast(message);
+            void load();
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * One product's balances, corrected together: each size's number (empty
+ * takes its balance away), one date for all of them, the note. Or the whole
+ * product's balances removed.
+ */
+function CorrectBalances({
+  title,
+  items,
+  onClose,
+  onSaved,
+}: {
+  title: string;
+  items: BalanceRow[];
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const { t } = useLocale();
+  const firstDay = cairoDate(items[0]!.as_of);
+  const [counts, setCounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(items.map((row) => [row.variant_id, String(row.starting)])),
+  );
+  const [day, setDay] = useState(firstDay);
+  const [note, setNote] = useState(items[0]!.note ?? '');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send(values: Array<{ variant_id: string; quantity: number | null }>, asOf: string | null, done: string) {
+    setBusy(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc('edit_stock_baselines', {
+      p_counts: values,
+      p_as_of: asOf,
+      p_note: note.trim(),
+    });
+    setBusy(false);
+    if (rpcError) {
+      setError(arabicError(rpcError));
+      return;
+    }
+    onSaved(done);
+  }
+
+  function save() {
+    const values = items.map((row) => {
+      const typed = (counts[row.variant_id] ?? '').trim();
+      return { variant_id: row.variant_id, quantity: typed === '' ? null : Number(typed) };
+    });
+    if (values.some((value) => value.quantity !== null && !(Number.isInteger(value.quantity) && value.quantity >= 0))) {
+      setError(t('balance.wholeNumbers'));
+      return;
+    }
+    // The date untouched keeps each size's own moment; changed, the start of that day.
+    void send(values, day && day !== firstDay ? cairoStartOfDayISO(day) : null, t('balance.corrected'));
+  }
+
+  return (
+    <Modal open title={t('balance.editTitle', { title })} onClose={onClose}>
+      <div className="space-y-3">
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{t('balance.dateHelp')}</p>
+
+        <Field label={t('balance.day')}>
+          <Input type="date" value={day} max={cairoDate()} onChange={(event) => setDay(event.target.value)} />
+        </Field>
+
+        <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
+          {items.map((row) => (
+            <li key={row.variant_id} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <bdi className="min-w-0 flex-1 font-semibold">{label(row)}</bdi>
+              <div className="w-24 shrink-0">
+                <Input
+                  value={counts[row.variant_id] ?? ''}
+                  onChange={(event) => setCounts((current) => ({ ...current, [row.variant_id]: event.target.value }))}
+                  inputMode="numeric"
+                  dir="ltr"
+                  aria-label={`${title} ${label(row)}`}
+                  className="tabular text-center"
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-stone-500">{t('balance.emptyRemoves')}</p>
+
+        <Field label={t('balance.note')}>
+          <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('balance.notePlaceholder')} />
+        </Field>
+
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+        {confirmDelete ? (
+          <div className="space-y-2 rounded-lg bg-red-50 px-3 py-2">
+            <p className="text-sm font-semibold text-red-800">{t('balance.deleteConfirm', { title })}</p>
+            <div className="flex gap-2">
+              <Button
+                variant="danger"
+                disabled={busy}
+                onClick={() =>
+                  void send(
+                    items.map((row) => ({ variant_id: row.variant_id, quantity: null })),
+                    null,
+                    t('balance.deleted', { title }),
+                  )
+                }
+              >
+                {t('balance.deleteYes')}
+              </Button>
+              <Button variant="secondary" onClick={() => setConfirmDelete(false)} disabled={busy}>
+                {t('app.cancel')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button className="flex-1" onClick={save} disabled={busy}>
+              {busy ? t('app.loading') : t('balance.saveCorrection')}
+            </Button>
+            <Button variant="secondary" className="text-red-700" onClick={() => setConfirmDelete(true)} disabled={busy}>
+              {t('balance.delete')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }
 
