@@ -499,6 +499,9 @@ function SettlementDetail({
   const [openOrders, setOpenOrders] = useState<AwaitingRow[]>([]);
   const [editing, setEditing] = useState<StatementLine | null>(null);
   const [reopening, setReopening] = useState(false);
+  // Its reference and dates being corrected; deleting it, once confirmed.
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const searchBox = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -747,6 +750,20 @@ function SettlementDetail({
     await load();
   }
 
+  /** Open statements only; whatever its review had paid is unpaid again. */
+  async function removeStatement() {
+    setBusy(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc('delete_settlement', { p_settlement_id: settlementId });
+    setBusy(false);
+    if (rpcError) {
+      setError(rpcError.hint === 'settlement_reviewed' ? t('settlements.deleteReviewed') : arabicError(rpcError));
+      return;
+    }
+    toast(t('settlements.deleted', { reference: header?.reference ?? '—' }));
+    onBack();
+  }
+
   async function reopen() {
     setBusy(true);
     setError(null);
@@ -779,13 +796,28 @@ function SettlementDetail({
         <Button variant="ghost" onClick={onBack} className="text-sm">
           ←
         </Button>
-        <h1 className="tabular text-lg font-extrabold">{header.reference ?? '—'}</h1>
+        <div className="min-w-0">
+          <h1 className="tabular text-lg font-extrabold">{header.reference ?? '—'}</h1>
+          <p className="text-xs text-stone-500">
+            {t('settlements.statementDate')}: {header.statement_date ? formatDate(header.statement_date, locale) : '—'} ·{' '}
+            {t('settlements.receivedAt')}: {header.received_at ? formatDate(header.received_at, locale) : '—'}
+          </p>
+        </div>
         <Badge tone={isDraft ? 'warn' : 'good'}>{t(`settlements.${header.status}`)}</Badge>
-        {!isDraft ? (
-          <Button variant="secondary" className="ms-auto min-h-9 text-xs" onClick={() => setReopening(true)}>
-            {t('settlements.reopen')}
+        <div className="ms-auto flex flex-wrap gap-2">
+          <Button variant="secondary" className="min-h-9 text-xs" onClick={() => setEditingDetails(true)}>
+            {t('settlements.editDetails')}
           </Button>
-        ) : null}
+          {!isDraft ? (
+            <Button variant="secondary" className="min-h-9 text-xs" onClick={() => setReopening(true)}>
+              {t('settlements.reopen')}
+            </Button>
+          ) : (
+            <Button variant="secondary" className="min-h-9 text-xs text-red-700" onClick={() => setDeleting(true)}>
+              {t('settlements.delete')}
+            </Button>
+          )}
+        </div>
       </div>
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
@@ -1218,6 +1250,35 @@ function SettlementDetail({
         />
       ) : null}
 
+      {editingDetails ? (
+        <EditStatementDialog
+          header={header}
+          onClose={() => setEditingDetails(false)}
+          onSaved={() => {
+            setEditingDetails(false);
+            toast(t('settlements.detailsSaved'));
+            void load();
+          }}
+        />
+      ) : null}
+
+      {deleting ? (
+        <Modal open title={t('settlements.deleteTitle', { reference: header.reference ?? '—' })} onClose={() => setDeleting(false)}>
+          <div className="space-y-3">
+            <p className="text-sm">{t('settlements.deleteHelp', { count: lines.length })}</p>
+            {error ? <ErrorNote>{error}</ErrorNote> : null}
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDeleting(false)} disabled={busy}>
+                {t('app.cancel')}
+              </Button>
+              <Button variant="danger" onClick={() => void removeStatement()} disabled={busy}>
+                {busy ? t('app.loading') : t('settlements.deleteConfirm')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
       {reopening ? (
         <Modal open title={t('settlements.reopenTitle')} onClose={() => setReopening(false)}>
           <div className="space-y-3">
@@ -1234,6 +1295,74 @@ function SettlementDetail({
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * A statement's reference and dates, corrected - open or reviewed alike: the
+ * date received is the day its money counts as come in.
+ */
+function EditStatementDialog({
+  header,
+  onClose,
+  onSaved,
+}: {
+  header: SettlementRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useLocale();
+  const [reference, setReference] = useState(header.reference ?? '');
+  const [statementDate, setStatementDate] = useState(header.statement_date ?? '');
+  const [receivedAt, setReceivedAt] = useState(header.received_at ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const { error: updateError } = await supabase
+      .from('courier_settlements')
+      .update({
+        reference: reference.trim() || null,
+        statement_date: statementDate || null,
+        received_at: receivedAt || null,
+      })
+      .eq('id', header.id);
+    setBusy(false);
+    if (updateError) {
+      setError(arabicError(updateError));
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <Modal open title={t('settlements.editDetails')} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={t('settlements.reference')}>
+          <Input value={reference} onChange={(e) => setReference(e.target.value)} dir="ltr" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('settlements.statementDate')}>
+            <Input type="date" value={statementDate} onChange={(e) => setStatementDate(e.target.value)} />
+          </Field>
+          <Field label={t('settlements.receivedAt')}>
+            <Input type="date" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} />
+          </Field>
+        </div>
+        <p className="text-xs text-stone-500">{t('settlements.receivedAtHelp')}</p>
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            {t('app.cancel')}
+          </Button>
+          <Button onClick={() => void save()} disabled={busy}>
+            {busy ? t('app.loading') : t('settlements.saveDetails')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

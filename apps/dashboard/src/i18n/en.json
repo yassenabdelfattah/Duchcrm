@@ -447,7 +447,17 @@
       "picked": "{{count}} statements chosen",
       "open": "Print together",
       "clear": "Clear the choice"
-    }
+    },
+    "editDetails": "Edit details",
+    "saveDetails": "Save",
+    "detailsSaved": "Statement details saved.",
+    "receivedAtHelp": "The date received is the day the money counts as having come in, in the reports.",
+    "delete": "Delete statement",
+    "deleteTitle": "Delete statement {{reference}}",
+    "deleteHelp": "The statement and all its lines ({{count}}) will be deleted. Any order it marked paid goes back to unpaid and waits for its real statement. Orders paid any other way do not change.",
+    "deleteConfirm": "Yes, delete it",
+    "deleted": "Deleted statement {{reference}}.",
+    "deleteReviewed": "This statement has been reviewed. Reopen it first, then delete it."
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",
