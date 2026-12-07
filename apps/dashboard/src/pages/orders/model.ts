@@ -238,6 +238,8 @@ export interface Permissions {
   mayCancel: boolean;
   mayExchange: boolean;
   mayReturn: boolean;
+  /** Ships or edits orders: may correct a shipment number. */
+  mayTrack: boolean;
   isOwner: boolean;
 }
 

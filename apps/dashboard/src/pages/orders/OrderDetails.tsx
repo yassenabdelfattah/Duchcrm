@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { Pencil } from 'lucide-react';
 import { calculateInvoiceTotals, formatDateTime, formatEGP } from '@duch/shared';
 import { supabase } from '../../lib/supabase';
 import { useLocale } from '../../i18n';
@@ -30,6 +31,7 @@ export function OrderDetails({
   onPartial,
   onCancel,
   onExchange,
+  onEditTracking,
 }: {
   row: OrderRow;
   busy: boolean;
@@ -43,6 +45,7 @@ export function OrderDetails({
   onPartial: () => void;
   onCancel: () => void;
   onExchange: () => void;
+  onEditTracking: () => void;
 }) {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
@@ -128,7 +131,20 @@ export function OrderDetails({
               <p className="text-xs text-stone-500">
                 {t('orders.shipmentWith', { courier: courierName(row, t) })}
               </p>
-              <Code className="block text-base font-extrabold">{row.tracking_number}</Code>
+              <span className="flex items-center gap-2">
+                <Code className="text-base font-extrabold">{row.tracking_number}</Code>
+                {/* A number typed wrong can be put right at any stage. */}
+                {perms.mayTrack && !cancelled ? (
+                  <button
+                    type="button"
+                    onClick={onEditTracking}
+                    aria-label={t('orders.editTracking')}
+                    className="rounded-md p-1 text-stone-500 hover:bg-stone-100 hover:text-duch-ink"
+                  >
+                    <Pencil className="size-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </span>
             </>
           ) : row.courier === 'own' ? (
             <>

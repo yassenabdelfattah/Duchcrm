@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { arabicError } from '../../lib/errors';
 import { useLocale } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../../components/ui';
+import { ScanButton } from '../../components/ScanButton';
 import type { OrderRow } from './model';
 
 /**
@@ -135,6 +136,85 @@ export function ReopenPaymentDialog({
         <div className="flex gap-2 pt-1">
           <Button className="flex-1" onClick={submit} disabled={busy}>
             {busy ? t('app.loading') : t('orders.reopenPayment')}
+          </Button>
+          <Button variant="secondary" onClick={onClose}>
+            {t('app.cancel')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * A shipment number typed wrong, put right - at any stage, before or after
+ * the parcel left. Typed or scanned off the label; the order's history keeps
+ * the old number and the new.
+ */
+export function TrackingDialog({
+  order,
+  onClose,
+  onDone,
+}: {
+  order: OrderRow;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useLocale();
+  const [code, setCode] = useState(order.tracking_number ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!code.trim()) {
+      setError(t('orders.trackingEmpty'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc('correct_tracking_number', {
+      p_order_id: order.id,
+      p_tracking_number: code.trim(),
+    });
+    setBusy(false);
+
+    if (rpcError) {
+      setError(
+        rpcError.hint === 'tracking_taken'
+          ? t('orders.trackingTaken', { orderNumber: rpcError.details ?? '' })
+          : arabicError(rpcError),
+      );
+      return;
+    }
+    onDone();
+  }
+
+  return (
+    <Modal open title={t('orders.editTrackingTitle', { orderNumber: order.order_number })} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={t('orders.trackingLabel')}>
+          <div className="flex gap-2">
+            <Input
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void submit();
+              }}
+              dir="ltr"
+              autoFocus
+              autoComplete="off"
+              className="tabular min-w-0 flex-1"
+            />
+            <ScanButton onScan={setCode} />
+          </div>
+        </Field>
+        <p className="text-xs text-stone-500">{t('orders.trackingHelp')}</p>
+
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+        <div className="flex gap-2 pt-1">
+          <Button className="flex-1" onClick={() => void submit()} disabled={busy}>
+            {busy ? t('app.loading') : t('orders.saveTracking')}
           </Button>
           <Button variant="secondary" onClick={onClose}>
             {t('app.cancel')}

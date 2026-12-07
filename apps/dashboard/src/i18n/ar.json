@@ -602,7 +602,8 @@
       "shopifyClosedAfterReturn": "أُغلق على شوبيفاي بعد رجوعه - لم يتغير المخزون",
       "shipToEdited": "تم تعديل بيانات الشحن",
       "deliveryUndone": "تم التراجع عن التسليم",
-      "partialDelivery": "تسليم جزئي: استلم {{kept}} وراجع {{back}}"
+      "partialDelivery": "تسليم جزئي: استلم {{kept}} وراجع {{back}}",
+      "trackingCorrected": "تم تعديل رقم الشحنة من {{from}} إلى {{to}}"
     },
     "step": {
       "sold": "تم البيع",
@@ -679,7 +680,15 @@
     "partialConfirm": "تأكيد التسليم الجزئي",
     "partialDone": "تم تسجيل التسليم الجزئي للطلب {{orderNumber}}: استلم {{kept}} وراجع {{back}}. استلم الراجع من المرتجعات لما يوصل.",
     "comingBackQty": "راجع {{count}} مع المندوب",
-    "undoPartialNote": "ويُلغى معه ما سُجّل راجعاً مع المندوب."
+    "undoPartialNote": "ويُلغى معه ما سُجّل راجعاً مع المندوب.",
+    "editTracking": "تعديل رقم الشحنة",
+    "editTrackingTitle": "رقم شحنة {{orderNumber}}",
+    "trackingLabel": "رقم الشحنة",
+    "trackingHelp": "اكتبه أو امسحه من الملصق. الرقم القديم بيفضل متسجل في تاريخ الطلب.",
+    "saveTracking": "حفظ الرقم",
+    "trackingSaved": "تم تعديل رقم الشحنة.",
+    "trackingEmpty": "اكتب رقم الشحنة.",
+    "trackingTaken": "الرقم ده متسجل على طلب {{orderNumber}}."
   },
   "reports": {
     "title": "التقارير والسجل",

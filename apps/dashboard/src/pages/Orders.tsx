@@ -8,7 +8,7 @@ import { arabicError } from '../lib/errors';
 import type { StaffIdentity } from '../providers/authProvider';
 import { useLocale } from '../i18n';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { Button, Code, EmptyState, ErrorNote, Input, ListSkeleton, cx } from '../components/ui';
+import { Button, Code, EmptyState, ErrorNote, Input, ListSkeleton, cx, toast } from '../components/ui';
 import { Invoice } from '../components/Invoice';
 import { OrderEditor } from '../components/OrderEditor';
 import { ExchangeDialog } from '../components/ExchangeDialog';
@@ -41,7 +41,7 @@ import { OrderDetails } from './orders/OrderDetails';
 import { OrderHistory } from './orders/OrderHistory';
 import { BulkDialog } from './orders/BulkDialog';
 import { FilterSheet, activeFilterChips, presetChips } from './orders/FilterSheet';
-import { ReopenPaymentDialog, UndoDeliveredDialog } from './orders/dialogs';
+import { ReopenPaymentDialog, TrackingDialog, UndoDeliveredDialog } from './orders/dialogs';
 
 /**
  * Every order, findable, and each one a line until it is needed.
@@ -75,6 +75,7 @@ export function Orders() {
       can(identity?.permissions, 'returns.manage') &&
       can(identity?.permissions, 'sales.create'),
     mayReturn: can(identity?.permissions, 'returns.manage'),
+    mayTrack: canAny(identity?.permissions, ['orders.ship', 'orders.edit']),
     isOwner: Boolean(identity?.is_owner),
   };
   const maySelect = perms.maySettle || perms.mayDeliver;
@@ -123,6 +124,7 @@ export function Orders() {
   const [partial, setPartial] = useState<OrderRow | null>(null);
   const [cancelling, setCancelling] = useState<OrderRow | null>(null);
   const [exchanging, setExchanging] = useState<OrderRow | null>(null);
+  const [retracking, setRetracking] = useState<OrderRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Remember the list, filters and order per browser, so the person who
@@ -291,6 +293,7 @@ export function Orders() {
         setPartial(row);
       }}
       onCancel={() => setCancelling(row)}
+      onEditTracking={() => setRetracking(row)}
       onExchange={() => {
         setNotice(null);
         setExchanging(row);
@@ -501,6 +504,18 @@ export function Orders() {
       ) : null}
 
       {history ? <OrderHistory order={history} onClose={() => setHistory(null)} /> : null}
+
+      {retracking ? (
+        <TrackingDialog
+          order={retracking}
+          onClose={() => setRetracking(null)}
+          onDone={() => {
+            setRetracking(null);
+            toast(t('orders.trackingSaved'));
+            reload();
+          }}
+        />
+      ) : null}
 
       {cancelling ? (
         <CancelOrderDialog

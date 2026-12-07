@@ -602,7 +602,8 @@
       "shopifyClosedAfterReturn": "Closed in Shopify after it came back - stock unchanged",
       "shipToEdited": "Shipping details changed",
       "deliveryUndone": "Delivery undone",
-      "partialDelivery": "Delivered in part: {{kept}} taken, {{back}} coming back"
+      "partialDelivery": "Delivered in part: {{kept}} taken, {{back}} coming back",
+      "trackingCorrected": "Shipment number changed from {{from}} to {{to}}"
     },
     "step": {
       "sold": "Sold",
@@ -679,7 +680,15 @@
     "partialConfirm": "Confirm",
     "partialDone": "Order {{orderNumber}} delivered in part: {{kept}} taken, {{back}} coming back. Check it in on Returns when it arrives.",
     "comingBackQty": "{{count}} coming back",
-    "undoPartialNote": "What was marked coming back is cleared with it."
+    "undoPartialNote": "What was marked coming back is cleared with it.",
+    "editTracking": "Edit shipment number",
+    "editTrackingTitle": "Shipment number of {{orderNumber}}",
+    "trackingLabel": "Shipment number",
+    "trackingHelp": "Type it or scan it off the label. The old number stays in the order history.",
+    "saveTracking": "Save number",
+    "trackingSaved": "Shipment number updated.",
+    "trackingEmpty": "Enter the shipment number.",
+    "trackingTaken": "This number is already on order {{orderNumber}}."
   },
   "reports": {
     "title": "Reports and log",
