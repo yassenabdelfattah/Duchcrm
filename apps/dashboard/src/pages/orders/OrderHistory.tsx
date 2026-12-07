@@ -68,6 +68,8 @@ function describeEvent(event: OrderEvent, t: Translate): string {
       return t('orders.history.edited');
     case 'ship_to_edited':
       return t('orders.history.shipToEdited');
+    case 'unfulfilled':
+      return t('orders.history.unfulfilled', { tracking: String(event.details?.tracking_number ?? '—') });
     case 'tracking_corrected':
       return t('orders.history.trackingCorrected', {
         from: String(event.details?.from ?? '—'),

@@ -603,7 +603,8 @@
       "shipToEdited": "Shipping details changed",
       "deliveryUndone": "Delivery undone",
       "partialDelivery": "Delivered in part: {{kept}} taken, {{back}} coming back",
-      "trackingCorrected": "Shipment number changed from {{from}} to {{to}}"
+      "trackingCorrected": "Shipment number changed from {{from}} to {{to}}",
+      "unfulfilled": "Unshipped, back in the packing queue (parcel {{tracking}})"
     },
     "step": {
       "sold": "Sold",
@@ -688,7 +689,18 @@
     "saveTracking": "Save number",
     "trackingSaved": "Shipment number updated.",
     "trackingEmpty": "Enter the shipment number.",
-    "trackingTaken": "This number is already on order {{orderNumber}}."
+    "trackingTaken": "This number is already on order {{orderNumber}}.",
+    "unfulfill": "Unship",
+    "unfulfillTitle": "Unship {{orderNumber}}",
+    "unfulfillHelp": "The order goes back to \"to ship\" in the packing queue, and this parcel is cancelled. It can be shipped again with a new number or the same one. Stock does not change.",
+    "unfulfillAccurate": "This does not cancel the booking with Accurate. Cancel it in their system too.",
+    "unfulfillParcelBack": "The parcel has left. Make sure it is really back with you before unshipping.",
+    "unfulfillReason": "Reason (optional)",
+    "unfulfillConfirm": "Unship",
+    "unfulfilled": "{{orderNumber}} is back in the packing queue.",
+    "unfulfillOnStatement": "Accurate put this order on a statement, so it cannot be unshipped. If it came back, record it as a return.",
+    "unfulfillHasReturn": "This order has a return opened, so it cannot be unshipped.",
+    "unfulfillNotShipped": "This order is not shipped right now."
   },
   "reports": {
     "title": "Reports and log",

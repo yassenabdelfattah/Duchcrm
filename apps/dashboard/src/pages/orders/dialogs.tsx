@@ -224,3 +224,73 @@ export function TrackingDialog({
     </Modal>
   );
 }
+
+/**
+ * A shipped order taken back to "to ship": its parcel cancelled, the order
+ * back in the packing queue to be shipped afresh. Says what still has to be
+ * done by hand - the booking in Accurate's system, the parcel itself.
+ */
+export function UnfulfillDialog({
+  order,
+  onClose,
+  onDone,
+}: {
+  order: OrderRow;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useLocale();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const left = order.handed_over_at !== null || order.fulfillment_status !== 'awaiting_pickup';
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc('unfulfill_order', {
+      p_order_id: order.id,
+      p_reason: reason.trim() || null,
+    });
+    setBusy(false);
+
+    if (rpcError) {
+      const known: Record<string, string> = {
+        on_statement: t('orders.unfulfillOnStatement'),
+        has_return: t('orders.unfulfillHasReturn'),
+        not_shipped: t('orders.unfulfillNotShipped'),
+      };
+      setError(known[rpcError.hint ?? ''] ?? arabicError(rpcError));
+      return;
+    }
+    onDone();
+  }
+
+  return (
+    <Modal open title={t('orders.unfulfillTitle', { orderNumber: order.order_number })} onClose={onClose}>
+      <div className="space-y-3">
+        <p className="text-sm">{t('orders.unfulfillHelp')}</p>
+        {order.courier === 'accurate' ? (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{t('orders.unfulfillAccurate')}</p>
+        ) : null}
+        {left ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{t('orders.unfulfillParcelBack')}</p> : null}
+
+        <Field label={t('orders.unfulfillReason')}>
+          <Input value={reason} onChange={(event) => setReason(event.target.value)} autoFocus />
+        </Field>
+
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+        <div className="flex gap-2 pt-1">
+          <Button className="flex-1" onClick={() => void submit()} disabled={busy}>
+            {busy ? t('app.loading') : t('orders.unfulfillConfirm')}
+          </Button>
+          {/* Not "إلغاء" beside "إلغاء الشحن": the two would read alike. */}
+          <Button variant="secondary" onClick={onClose}>
+            {t('orders.keepOrder')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

@@ -41,7 +41,7 @@ import { OrderDetails } from './orders/OrderDetails';
 import { OrderHistory } from './orders/OrderHistory';
 import { BulkDialog } from './orders/BulkDialog';
 import { FilterSheet, activeFilterChips, presetChips } from './orders/FilterSheet';
-import { ReopenPaymentDialog, TrackingDialog, UndoDeliveredDialog } from './orders/dialogs';
+import { ReopenPaymentDialog, TrackingDialog, UndoDeliveredDialog, UnfulfillDialog } from './orders/dialogs';
 
 /**
  * Every order, findable, and each one a line until it is needed.
@@ -76,6 +76,7 @@ export function Orders() {
       can(identity?.permissions, 'sales.create'),
     mayReturn: can(identity?.permissions, 'returns.manage'),
     mayTrack: canAny(identity?.permissions, ['orders.ship', 'orders.edit']),
+    mayShip: can(identity?.permissions, 'orders.ship'),
     isOwner: Boolean(identity?.is_owner),
   };
   const maySelect = perms.maySettle || perms.mayDeliver;
@@ -125,6 +126,7 @@ export function Orders() {
   const [cancelling, setCancelling] = useState<OrderRow | null>(null);
   const [exchanging, setExchanging] = useState<OrderRow | null>(null);
   const [retracking, setRetracking] = useState<OrderRow | null>(null);
+  const [unshipping, setUnshipping] = useState<OrderRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Remember the list, filters and order per browser, so the person who
@@ -294,6 +296,7 @@ export function Orders() {
       }}
       onCancel={() => setCancelling(row)}
       onEditTracking={() => setRetracking(row)}
+      onUnfulfill={() => setUnshipping(row)}
       onExchange={() => {
         setNotice(null);
         setExchanging(row);
@@ -504,6 +507,18 @@ export function Orders() {
       ) : null}
 
       {history ? <OrderHistory order={history} onClose={() => setHistory(null)} /> : null}
+
+      {unshipping ? (
+        <UnfulfillDialog
+          order={unshipping}
+          onClose={() => setUnshipping(null)}
+          onDone={() => {
+            setUnshipping(null);
+            toast(t('orders.unfulfilled', { orderNumber: unshipping.order_number }));
+            reload();
+          }}
+        />
+      ) : null}
 
       {retracking ? (
         <TrackingDialog

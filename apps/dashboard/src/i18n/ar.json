@@ -603,7 +603,8 @@
       "shipToEdited": "تم تعديل بيانات الشحن",
       "deliveryUndone": "تم التراجع عن التسليم",
       "partialDelivery": "تسليم جزئي: استلم {{kept}} وراجع {{back}}",
-      "trackingCorrected": "تم تعديل رقم الشحنة من {{from}} إلى {{to}}"
+      "trackingCorrected": "تم تعديل رقم الشحنة من {{from}} إلى {{to}}",
+      "unfulfilled": "اتلغى الشحن ورجع لقائمة التعبئة (الشحنة {{tracking}})"
     },
     "step": {
       "sold": "تم البيع",
@@ -688,7 +689,18 @@
     "saveTracking": "حفظ الرقم",
     "trackingSaved": "تم تعديل رقم الشحنة.",
     "trackingEmpty": "اكتب رقم الشحنة.",
-    "trackingTaken": "الرقم ده متسجل على طلب {{orderNumber}}."
+    "trackingTaken": "الرقم ده متسجل على طلب {{orderNumber}}.",
+    "unfulfill": "إلغاء الشحن",
+    "unfulfillTitle": "إلغاء شحن {{orderNumber}}",
+    "unfulfillHelp": "الطلب هيرجع لـ \"لسه هيتشحن\" في قائمة التعبئة، والشحنة دي هتتلغي. تقدر تشحنه تاني برقم جديد أو بنفس الرقم. المخزون مش هيتغير.",
+    "unfulfillAccurate": "الإلغاء هنا مش بيلغي الحجز عند Accurate. ألغيه من عندهم كمان.",
+    "unfulfillParcelBack": "الشحنة خرجت. اتأكد إنها رجعت لك فعلاً قبل ما تلغي.",
+    "unfulfillReason": "السبب (اختياري)",
+    "unfulfillConfirm": "إلغاء الشحن",
+    "unfulfilled": "رجع {{orderNumber}} لقائمة التعبئة.",
+    "unfulfillOnStatement": "الطلب ده Accurate كتبته على كشف، مينفعش يتلغي شحنه. لو رجع، سجّله مرتجع.",
+    "unfulfillHasReturn": "الطلب ده عليه مرتجع مفتوح، مينفعش يتلغي شحنه.",
+    "unfulfillNotShipped": "الطلب ده مش مشحون دلوقتي."
   },
   "reports": {
     "title": "التقارير والسجل",

@@ -17,6 +17,9 @@ import {
   type SettleAction,
 } from './model';
 
+/** Out of the door, not yet with the customer: what "unship" can take back. */
+const SHIPPED = new Set(['awaiting_pickup', 'in_transit', 'out_for_delivery']);
+
 /** An order opened from its line: everything about it, and every step it offers. */
 export function OrderDetails({
   row,
@@ -32,6 +35,7 @@ export function OrderDetails({
   onCancel,
   onExchange,
   onEditTracking,
+  onUnfulfill,
 }: {
   row: OrderRow;
   busy: boolean;
@@ -46,6 +50,7 @@ export function OrderDetails({
   onCancel: () => void;
   onExchange: () => void;
   onEditTracking: () => void;
+  onUnfulfill: () => void;
 }) {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
@@ -315,6 +320,15 @@ export function OrderDetails({
         {perms.isOwner && !cancelled && row.payment_status === 'paid' ? (
           <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={onReopen}>
             {t('orders.reopenPayment')}
+          </Button>
+        ) : null}
+
+        {/* Shipped by mistake, or the wrong parcel: back to the packing queue.
+            The database says no once Accurate put it on a statement or a
+            return was opened. */}
+        {perms.mayShip && !cancelled && SHIPPED.has(row.fulfillment_status) ? (
+          <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={onUnfulfill}>
+            {t('orders.unfulfill')}
           </Button>
         ) : null}
 

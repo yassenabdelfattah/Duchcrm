@@ -240,6 +240,8 @@ export interface Permissions {
   mayReturn: boolean;
   /** Ships or edits orders: may correct a shipment number. */
   mayTrack: boolean;
+  /** Ships orders: may take a shipped one back to "to ship". */
+  mayShip: boolean;
   isOwner: boolean;
 }
 
