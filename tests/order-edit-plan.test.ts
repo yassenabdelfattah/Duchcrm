@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { planOrderEdit, type ShopifyEditLine } from '../supabase/functions/_shared/order-edit-plan';
+import {
+  planDiscount,
+  planOrderEdit,
+  type DiscountLine,
+  type ShopifyEditLine,
+} from '../supabase/functions/_shared/order-edit-plan';
 
 const line = (id: string, variantId: number | null, sku: string, quantity: number, editable = quantity): ShopifyEditLine => ({
   id: `gid://shopify/CalculatedLineItem/${id}`,
@@ -103,5 +108,103 @@ describe('planOrderEdit', () => {
       target: 0,
     });
     expect(plan.steps).toEqual([{ kind: 'removeShipping', shippingLineId: 's1' }]);
+  });
+});
+
+describe('planDiscount', () => {
+  const line = (
+    id: string,
+    unitPrice: number,
+    allocations: DiscountLine['allocations'] = [],
+    quantity = 1,
+  ): DiscountLine => ({ id, quantity, unitPrice, allocations });
+
+  it('does nothing when Shopify already has the discount (a gift taken off in Shopify)', () => {
+    // #1706: 700 WINTER OFFER spread over three lines in Shopify; the CRM has 700.
+    const plan = planDiscount(
+      [
+        line('a', 1500, [{ applicationId: 'w', description: 'WINTER OFFER', amount: 372.35 }]),
+        line('b', 620, [{ applicationId: 'w', description: 'WINTER OFFER', amount: 153.9 }]),
+        line('c', 700, [{ applicationId: 'w', description: 'WINTER OFFER', amount: 173.75 }]),
+      ],
+      700,
+    );
+    expect(plan).toEqual({ steps: [], change: 0, problems: [] });
+  });
+
+  it('adds a discount typed in the CRM, on the biggest single piece first', () => {
+    // #1733: a sweater added free, 695 off in the CRM.
+    const plan = planDiscount([line('jacket', 1500), line('beige', 695), line('white', 695)], 695);
+    expect(plan.problems).toEqual([]);
+    expect(plan.steps).toEqual([{ kind: 'addDiscount', lineItemId: 'jacket', amount: 695 }]);
+    expect(plan.change).toBe(695);
+  });
+
+  it('adds only what Shopify does not already take off', () => {
+    const plan = planDiscount(
+      [line('a', 1500), line('gift', 700, [{ applicationId: 'auto', description: 'WINTER OFFER', amount: 700 }])],
+      800,
+    );
+    expect(plan.steps).toEqual([{ kind: 'addDiscount', lineItemId: 'a', amount: 100 }]);
+    expect(plan.change).toBe(100);
+  });
+
+  it('replaces its own earlier discount with the new figure', () => {
+    const plan = planDiscount(
+      [line('a', 1500, [{ applicationId: 'ours-1', description: 'Duch CRM discount', amount: 300 }]), line('b', 500)],
+      200,
+    );
+    expect(plan.steps).toEqual([
+      { kind: 'removeDiscount', discountApplicationId: 'ours-1' },
+      { kind: 'addDiscount', lineItemId: 'a', amount: 200 },
+    ]);
+    expect(plan.change).toBe(-100);
+  });
+
+  it('takes its own discount off when the CRM discount goes back to nothing', () => {
+    const plan = planDiscount(
+      [line('a', 1500, [{ applicationId: 'ours-1', description: 'Duch CRM discount', amount: 300 }])],
+      0,
+    );
+    expect(plan.steps).toEqual([{ kind: 'removeDiscount', discountApplicationId: 'ours-1' }]);
+    expect(plan.change).toBe(-300);
+  });
+
+  it('spreads a discount bigger than one piece, single pieces before a line of several', () => {
+    const plan = planDiscount([line('pair', 400, [], 2), line('a', 500), line('b', 300)], 1000);
+    expect(plan.steps).toEqual([
+      { kind: 'addDiscount', lineItemId: 'a', amount: 500 },
+      { kind: 'addDiscount', lineItemId: 'b', amount: 300 },
+      { kind: 'addDiscount', lineItemId: 'pair', amount: 200 },
+    ]);
+  });
+
+  it('never removes a discount made in Shopify, and says so when it is more than the CRM has', () => {
+    const plan = planDiscount(
+      [line('a', 1500, [{ applicationId: 'w', description: 'WINTER OFFER', amount: 700 }])],
+      0,
+    );
+    expect(plan.steps).toEqual([]);
+    expect(plan.problems[0]).toMatch(/remove it in Shopify/);
+  });
+
+  it('refuses a discount larger than the items', () => {
+    const plan = planDiscount([line('a', 500)], 600);
+    expect(plan.steps).toEqual([]);
+    expect(plan.problems[0]).toMatch(/more than the items/);
+  });
+
+  it('ignores lines taken to nothing, but still removes its own discount on them', () => {
+    const plan = planDiscount(
+      [
+        { ...line('gone', 500, [{ applicationId: 'ours-1', description: 'Duch CRM discount', amount: 100 }]), quantity: 0 },
+        line('a', 800),
+      ],
+      100,
+    );
+    expect(plan.steps).toEqual([
+      { kind: 'removeDiscount', discountApplicationId: 'ours-1' },
+      { kind: 'addDiscount', lineItemId: 'a', amount: 100 },
+    ]);
   });
 });

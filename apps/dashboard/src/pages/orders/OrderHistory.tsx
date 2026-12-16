@@ -46,6 +46,7 @@ function describeEvent(event: OrderEvent, t: Translate): string {
         : t('orders.history.itemsEdited');
     case 'shopify_synced':
       if (event.details?.action === 'cancel') return t('orders.history.shopifyCancelled');
+      if (event.details?.discount_updated === false) return t('orders.history.shopifyDiscountRefused');
       if (event.details?.shipping_updated === false) {
         return event.details?.items_changed
           ? t('orders.history.shopifyItemsNotShipping')

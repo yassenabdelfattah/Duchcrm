@@ -285,13 +285,16 @@ async function handleOrderUpdated(
     variant_ids?: string[];
   };
 
+  // Followed: the order changed here to match Shopify.
+  const followed = ['updated', 'created', 'discount_updated'].includes(result.result);
+
   if (result.order_id && result.variant_ids?.length) {
     await pushVariants(db, result.order_id, result.variant_ids);
   }
 
   return {
-    status: result.result === 'updated' || result.result === 'created' ? 'processed' : 'ignored',
-    reason: result.result === 'updated' || result.result === 'created' ? undefined : `order_${result.result}`,
+    status: followed ? 'processed' : 'ignored',
+    reason: followed ? undefined : `order_${result.result}`,
     detail: { order_number: result.order_number ?? null, result: result.result },
   };
 }

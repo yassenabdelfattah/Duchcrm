@@ -147,3 +147,100 @@ export function planOrderEdit(
 
   return { steps, problems };
 }
+
+// --- Discount ----------------------------------------------------------------
+
+/** What the CRM calls its own discounts in Shopify, to tell them from others. */
+export const CRM_DISCOUNT = 'Duch CRM discount';
+
+/** A line on Shopify's calculated order, with the discounts already on it. */
+export interface DiscountLine {
+  id: string;
+  quantity: number;
+  /** The price of one, before any discount. */
+  unitPrice: number;
+  allocations: Array<{ applicationId: string; description: string | null; amount: number }>;
+}
+
+export type DiscountStep =
+  | { kind: 'removeDiscount'; discountApplicationId: string }
+  | { kind: 'addDiscount'; lineItemId: string; amount: number };
+
+export interface DiscountPlan {
+  steps: DiscountStep[];
+  /** How much the edit takes off Shopify's goods total; negative gives back. */
+  change: number;
+  problems: string[];
+}
+
+const isOurs = (description: string | null) => (description ?? '').startsWith(CRM_DISCOUNT);
+
+/**
+ * Makes everything off the Shopify order come to what is off the CRM order.
+ *
+ * Shopify lets an app discount items, not the order as a whole, so the CRM's
+ * discount goes on items, under its own name. Discounts made in Shopify (the
+ * WINTER OFFER gift, one typed in by hand) are left as they are and count
+ * towards the total: the CRM only adds what is missing, or takes back what it
+ * added. Ours are taken off and put back as one figure, so the result never
+ * depends on what earlier runs left behind.
+ *
+ * Lines of one piece are used first: whether a fixed discount on a line of
+ * several is per piece or for the line, Shopify does not say, and the edit is
+ * checked against the expected total before it is saved either way.
+ */
+export function planDiscount(current: DiscountLine[], targetTotal: number): DiscountPlan {
+  const live = current.filter((line) => line.quantity > 0);
+  const others = live.flatMap((line) => line.allocations.filter((a) => !isOurs(a.description)));
+  const ours = live.flatMap((line) => line.allocations.filter((a) => isOurs(a.description)));
+  const othersTotal = others.reduce((sum, a) => sum + money(a.amount), 0);
+  const oursTotal = ours.reduce((sum, a) => sum + money(a.amount), 0);
+  const want = money(targetTotal) - othersTotal;
+
+  if (want === oursTotal) return { steps: [], change: 0, problems: [] };
+  if (want < 0) {
+    return {
+      steps: [],
+      change: 0,
+      problems: [
+        `Shopify already has ${(othersTotal / 100).toFixed(2)} off from discounts made in Shopify, ` +
+          `more than the CRM's ${(Math.max(money(targetTotal), 0) / 100).toFixed(2)}; remove it in Shopify`,
+      ],
+    };
+  }
+
+  const steps: DiscountStep[] = [];
+  // Every application of ours, also from lines since taken to nothing.
+  const ourIds = new Set(
+    current.flatMap((line) => line.allocations.filter((a) => isOurs(a.description)).map((a) => a.applicationId)),
+  );
+  for (const id of ourIds) steps.push({ kind: 'removeDiscount', discountApplicationId: id });
+
+  let remaining = want;
+  const room = live
+    .map((line) => ({
+      line,
+      room:
+        money(line.unitPrice) * line.quantity -
+        line.allocations.filter((a) => !isOurs(a.description)).reduce((sum, a) => sum + money(a.amount), 0),
+    }))
+    .filter((entry) => entry.room > 0)
+    .sort((a, b) => (a.line.quantity === 1 ? 0 : 1) - (b.line.quantity === 1 ? 0 : 1) || b.room - a.room);
+
+  for (const entry of room) {
+    if (remaining <= 0) break;
+    const amount = Math.min(remaining, entry.room);
+    steps.push({ kind: 'addDiscount', lineItemId: entry.line.id, amount: amount / 100 });
+    remaining -= amount;
+  }
+
+  if (remaining > 0) {
+    return {
+      steps: [],
+      change: 0,
+      problems: [`a discount of ${(want / 100).toFixed(2)} is more than the items left to discount`],
+    };
+  }
+
+  return { steps, change: (want - oursTotal) / 100, problems: [] };
+}

@@ -6,7 +6,8 @@
  *   - straight away, called by the screen that made the change, for that order;
  *   - every minute from the Cloudflare Worker, for anything still waiting.
  *
- * An edit makes the Shopify order hold the CRM order's items and shipping fee,
+ * An edit makes the Shopify order hold the CRM order's items, shipping fee and
+ * discount,
  * worked out from what Shopify has now (order-edit-plan.ts), so a job that
  * runs twice changes nothing the second time. A cancel cancels it. Neither
  * emails the customer - the owner's choice, since they are phoned anyway -
@@ -17,7 +18,13 @@
 import { authorize } from '../_shared/auth.ts';
 import { adminClient, corsHeaders, json, withErrorReporting } from '../_shared/db.ts';
 import { gid, parseGid, shopifyGraphQL } from '../_shared/shopify.ts';
-import { planOrderEdit, type EditStep } from '../_shared/order-edit-plan.ts';
+import {
+  CRM_DISCOUNT,
+  planDiscount,
+  planOrderEdit,
+  type DiscountStep,
+  type EditStep,
+} from '../_shared/order-edit-plan.ts';
 
 interface SyncRequest {
   /** Send this order now. The order screens use this. */
@@ -41,6 +48,9 @@ interface Target {
   location_id: string;
   cancelled: boolean;
   shipping_egp: number;
+  /** The order's own discount, and what is off its lines (from Shopify at checkout). */
+  discount_egp?: number;
+  line_discounts_egp?: number;
   lines: Array<{ variant_id: string | null; shopify_variant_id: number | null; sku: string; quantity: number }>;
 }
 
@@ -344,7 +354,41 @@ async function editInShopify(db: Db, target: Target): Promise<Outcome> {
     if (shippingUpdated && steps.length > 0) updatedAt = await commitEdit(second.id, target);
   }
 
-  const changed = items.steps.length > 0 || shippingUpdated === true;
+  // Then the discount, in an edit of its own for the same reason. Shopify
+  // lets an app discount items only, so planDiscount puts the CRM's figure on
+  // items, and the edit is saved only if Shopify's goods total lands where it
+  // should. Refused, the order's history says so and nothing else is undone.
+  let discountUpdated: boolean | null = null;
+  let discountProblem: string | null = null;
+  let shopifyDiscounts: number | null = null;
+  if (target.discount_egp !== undefined && target.discount_egp !== null) {
+    const wanted = Number(target.discount_egp) + Number(target.line_discounts_egp ?? 0);
+    try {
+      const result = await syncDiscount(target, wanted);
+      if (result.problem) {
+        discountUpdated = false;
+        discountProblem = result.problem;
+        console.warn(`Discount not updated on ${target.order_number}: ${result.problem}`);
+      } else {
+        shopifyDiscounts = wanted;
+        if (result.updatedAt !== undefined) {
+          discountUpdated = true;
+          updatedAt = result.updatedAt ?? updatedAt;
+        }
+      }
+    } catch (error) {
+      discountUpdated = false;
+      discountProblem = error instanceof Error ? error.message : String(error);
+      console.warn(`Discount not updated on ${target.order_number}: ${discountProblem}`);
+    }
+  }
+
+  const changed = items.steps.length > 0 || shippingUpdated === true || discountUpdated === true;
+  const discountDetails = {
+    ...(discountUpdated !== null ? { discount_updated: discountUpdated } : {}),
+    ...(discountProblem ? { discount_problem: discountProblem.slice(0, 500) } : {}),
+    ...(shopifyDiscounts !== null ? { shopify_discounts_egp: shopifyDiscounts } : {}),
+  };
 
   // Every size on either side has its stock pushed again, even when nothing
   // needed changing. Someone may have edited the order by hand in Shopify as
@@ -367,7 +411,11 @@ async function editInShopify(db: Db, target: Target): Promise<Outcome> {
   if (!changed) {
     // Already the same. The edit session is simply left to expire.
     return {
-      details: { changed: false, ...(shippingUpdated === false ? { shipping_updated: false } : {}) },
+      details: {
+        changed: false,
+        ...(shippingUpdated === false ? { shipping_updated: false } : {}),
+        ...discountDetails,
+      },
       variantIds,
     };
   }
@@ -377,6 +425,7 @@ async function editInShopify(db: Db, target: Target): Promise<Outcome> {
       changed: true,
       items_changed: items.steps.length > 0,
       ...(shippingUpdated !== null ? { shipping_updated: shippingUpdated } : {}),
+      ...discountDetails,
     },
     updatedAt,
     variantIds,
@@ -461,6 +510,189 @@ async function runStep(calculatedOrderId: string, step: EditStep): Promise<strin
       return problems(body, body.data?.orderEditAddShippingLine?.userErrors);
     }
   }
+}
+
+// --- Discount ----------------------------------------------------------------
+
+const DISCOUNT_BEGIN = /* GraphQL */ `
+  mutation DuchOrderEditBeginDiscount($id: ID!) {
+    orderEditBegin(id: $id) {
+      calculatedOrder {
+        id
+        subtotalPriceSet {
+          shopMoney {
+            amount
+          }
+        }
+        lineItems(first: 100) {
+          nodes {
+            id
+            quantity
+            originalUnitPriceSet {
+              shopMoney {
+                amount
+              }
+            }
+            calculatedDiscountAllocations {
+              allocatedAmountSet {
+                shopMoney {
+                  amount
+                }
+              }
+              discountApplication {
+                id
+                description
+              }
+            }
+          }
+        }
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+interface DiscountBeginData {
+  orderEditBegin: {
+    calculatedOrder: {
+      id: string;
+      subtotalPriceSet: { shopMoney: { amount: string } };
+      lineItems: {
+        nodes: Array<{
+          id: string;
+          quantity: number;
+          originalUnitPriceSet: { shopMoney: { amount: string } };
+          calculatedDiscountAllocations: Array<{
+            allocatedAmountSet: { shopMoney: { amount: string } };
+            discountApplication: { id: string; description: string | null };
+          }>;
+        }>;
+      };
+    } | null;
+    userErrors: Array<{ field?: string[]; message: string }>;
+  };
+}
+
+const ADD_DISCOUNT = /* GraphQL */ `
+  mutation DuchOrderEditAddDiscount($id: ID!, $lineItemId: ID!, $discount: OrderEditAppliedDiscountInput!) {
+    orderEditAddLineItemDiscount(id: $id, lineItemId: $lineItemId, discount: $discount) {
+      calculatedOrder {
+        subtotalPriceSet {
+          shopMoney {
+            amount
+          }
+        }
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const REMOVE_DISCOUNT = /* GraphQL */ `
+  mutation DuchOrderEditRemoveDiscount($id: ID!, $discountApplicationId: ID!) {
+    orderEditRemoveDiscount(id: $id, discountApplicationId: $discountApplicationId) {
+      calculatedOrder {
+        subtotalPriceSet {
+          shopMoney {
+            amount
+          }
+        }
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+interface DiscountStepData {
+  calculatedOrder: { subtotalPriceSet: { shopMoney: { amount: string } } } | null;
+  userErrors: Array<{ field?: string[]; message: string }>;
+}
+
+/**
+ * Makes everything off the Shopify order come to `wanted`. Returns the
+ * edit's updatedAt when it saved one, nothing when nothing needed changing,
+ * or the reason it could not.
+ */
+async function syncDiscount(
+  target: Target,
+  wanted: number,
+): Promise<{ updatedAt?: string | null; problem?: string }> {
+  const begin = await shopifyGraphQL<DiscountBeginData>(DISCOUNT_BEGIN, { id: gid.order(target.shopify_order_id) });
+  const beginProblem = problems(begin, begin.data?.orderEditBegin?.userErrors);
+  const calculated = begin.data?.orderEditBegin?.calculatedOrder;
+  if (beginProblem || !calculated) return { problem: `orderEditBegin: ${beginProblem ?? 'no calculated order'}` };
+
+  const plan = planDiscount(
+    calculated.lineItems.nodes.map((node) => ({
+      id: node.id,
+      quantity: node.quantity,
+      unitPrice: Number(node.originalUnitPriceSet.shopMoney.amount),
+      allocations: node.calculatedDiscountAllocations.map((a) => ({
+        applicationId: a.discountApplication.id,
+        description: a.discountApplication.description,
+        amount: Number(a.allocatedAmountSet.shopMoney.amount),
+      })),
+    })),
+    wanted,
+  );
+  if (plan.problems.length > 0) return { problem: plan.problems.join('; ') };
+  if (plan.steps.length === 0) return {};
+
+  // Shopify's goods total once the edit is in, worked out before it starts.
+  const expected = Math.round((Number(calculated.subtotalPriceSet.shopMoney.amount) - plan.change) * 100);
+  let subtotal: number | null = null;
+  for (const step of plan.steps) {
+    const result = await runDiscountStep(calculated.id, step);
+    if (result.problem) return { problem: `${step.kind}: ${result.problem}` };
+    subtotal = result.subtotal;
+  }
+
+  // Not saved unless Shopify agrees on the money. The edit is left to expire.
+  if (subtotal === null || Math.round(subtotal * 100) !== expected) {
+    return {
+      problem: `Shopify's total would be ${subtotal ?? 'unknown'} instead of ${(expected / 100).toFixed(2)}; not saved`,
+    };
+  }
+
+  return { updatedAt: await commitEdit(calculated.id, target) };
+}
+
+async function runDiscountStep(
+  calculatedOrderId: string,
+  step: DiscountStep,
+): Promise<{ problem: string | null; subtotal: number | null }> {
+  const body =
+    step.kind === 'addDiscount'
+      ? await shopifyGraphQL<{ orderEditAddLineItemDiscount: DiscountStepData }>(ADD_DISCOUNT, {
+          id: calculatedOrderId,
+          lineItemId: step.lineItemId,
+          discount: {
+            description: CRM_DISCOUNT,
+            fixedValue: { amount: step.amount.toFixed(2), currencyCode: 'EGP' },
+          },
+        })
+      : await shopifyGraphQL<{ orderEditRemoveDiscount: DiscountStepData }>(REMOVE_DISCOUNT, {
+          id: calculatedOrderId,
+          discountApplicationId: step.discountApplicationId,
+        });
+  const data =
+    'orderEditAddLineItemDiscount' in (body.data ?? {})
+      ? (body.data as { orderEditAddLineItemDiscount: DiscountStepData }).orderEditAddLineItemDiscount
+      : (body.data as { orderEditRemoveDiscount: DiscountStepData } | undefined)?.orderEditRemoveDiscount;
+  const amount = data?.calculatedOrder?.subtotalPriceSet?.shopMoney?.amount;
+  return {
+    problem: problems(body, data?.userErrors),
+    subtotal: amount === undefined ? null : Number(amount),
+  };
 }
 
 // --- Cancel ------------------------------------------------------------------

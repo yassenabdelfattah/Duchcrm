@@ -598,6 +598,7 @@
       "shopifySynced": "Order updated in Shopify",
       "shopifyCancelled": "Order cancelled in Shopify",
       "shopifyShippingRefused": "Shopify refused the new shipping fee - change it in Shopify by hand",
+      "shopifyDiscountRefused": "The discount did not reach Shopify - add it to the order in Shopify by hand",
       "shopifyRefund": "Refunded in Shopify: {{amount}} EGP",
       "paymentCorrected": "Payment status corrected: a Shopify edit had been recorded as a refund",
       "shopifyItemsNotShipping": "Items updated in Shopify, but it refused the new shipping fee - change that in Shopify by hand",

@@ -7,6 +7,7 @@ import type {
   Ref,
   SelectHTMLAttributes,
 } from 'react';
+import { latinDigits } from '../lib/digits';
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -53,11 +54,24 @@ export function Button({
 export function Input({
   className,
   ref,
+  onChange,
   ...rest
 }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
+  // A box for a number takes it in Arabic digits too (latinDigits), so ٦٩٥
+  // is 695 rather than nothing. A type="number" box gets no such digits.
+  const numeric = (rest.inputMode === 'decimal' || rest.inputMode === 'numeric') && rest.type !== 'number';
   return (
     <input
       ref={ref}
+      onChange={
+        numeric && onChange
+          ? (event) => {
+              const latin = latinDigits(event.target.value);
+              if (latin !== event.target.value) event.target.value = latin;
+              onChange(event);
+            }
+          : onChange
+      }
       className={cx(
         'min-h-11 w-full rounded-lg border border-duch-line bg-white px-3 text-sm',
         'placeholder:text-stone-400',
