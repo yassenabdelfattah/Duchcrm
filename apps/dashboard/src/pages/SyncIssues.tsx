@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGetIdentity } from '@refinedev/core';
-import { can, formatDateTime, type SyncIssueType } from '@duch/shared';
+import { can, formatDateTime, formatEGP, type SyncIssueType } from '@duch/shared';
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
 import { sendOrderToShopify } from '../lib/shopifySync';
@@ -217,6 +217,20 @@ export function SyncIssues() {
                   <p className="tabular text-xs">
                     {t('sync.orderCrmItems')}: <bdi>{listOf(issue.details?.crm_items)}</bdi>
                   </p>
+                  {issue.details?.money_changed === true ? (
+                    // Its discount changed in Shopify: the courier still has
+                    // the old amount, so both are shown side by side.
+                    <>
+                      <p className="text-xs font-medium text-amber-700">{t('sync.orderMoneyChangedHelp')}</p>
+                      <p className="tabular text-xs">
+                        {t('sync.orderShopifyTotal')}:{' '}
+                        <bdi>{formatEGP(Number(issue.details?.shopify_total ?? 0), locale)}</bdi>
+                        {' · '}
+                        {t('sync.orderCrmTotal')}:{' '}
+                        <bdi>{formatEGP(Number(issue.details?.crm_total ?? 0), locale)}</bdi>
+                      </p>
+                    </>
+                  ) : null}
                 </>
               ) : (
                 <>
