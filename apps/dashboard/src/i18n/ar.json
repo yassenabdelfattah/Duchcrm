@@ -1932,6 +1932,21 @@
     "noActiveOffer": "مفيش عرض شغال دلوقتي.",
     "removeGift": "شيل الهدية",
     "removeFromShopify": "الهدية دي جاية من خصم الطلب على Shopify. شيل الخصم من هناك.",
-    "offerGift": "هدية عرض"
+    "offerGift": "هدية عرض",
+    "saleGift": "هدية عرض",
+    "noGift": "من غير هدية",
+    "whichPiece": "أنهي منتج هو الهدية؟",
+    "removeSaleGift": "إلغاء الهدية",
+    "givenAtSale": "اتدت مع الطلب من السيستم",
+    "giftCounted": "{{offer}}: {{title}} هدية ({{amount}}) واتحسبت على العرض.",
+    "giftNotCounted": "الطلب اتسجل بالخصم، بس الهدية ماتحسبتش على {{offer}}. افتح الطلب وضيفها من \"إضافة هدية عرض\".",
+    "pieceUnknown": "الهدية مش محددة",
+    "namePiece": "حدد الهدية",
+    "namePieceTitle": "أنهي منتج كان هدية {{offer}}؟",
+    "namePieceHelp": "بيتحفظ حتى لو Shopify بعت الطلب تاني.",
+    "pieceNamed": "اتحددت الهدية.",
+    "removeTitle": "شيل الهدية من {{orderNumber}}",
+    "removeHelp": "الهدية هتتشال من ميزانية العرض. الخصم نفسه على الطلب مش بيتغير: لو عايز العميل يدفع تمنها، عدّل الطلب وشيل الخصم.",
+    "removeConfirm": "شيل الهدية"
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Gift, X } from 'lucide-react';
+import { Gift, Pencil, X } from 'lucide-react';
 import { formatEGP } from '@duch/shared';
 import { supabase } from '../../lib/supabase';
 import { arabicError } from '../../lib/errors';
@@ -17,6 +17,9 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
   const { t, locale } = useLocale();
   const [gifts, setGifts] = useState<OfferGift[] | null>(null);
   const [adding, setAdding] = useState(false);
+  // The gift whose piece is being named, and the one being taken off.
+  const [naming, setNaming] = useState<OfferGift | null>(null);
+  const [removing, setRemoving] = useState<OfferGift | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -31,6 +34,7 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
   async function remove(gift: OfferGift) {
     setError(null);
     const { error: rpcError } = await supabase.rpc('remove_offer_gift', { p_gift_id: gift.id });
+    setRemoving(null);
     if (rpcError) {
       setError(rpcError.hint === 'from_shopify' ? t('offers.removeFromShopify') : arabicError(rpcError));
       return;
@@ -57,11 +61,18 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
             <Gift className="size-3.5" aria-hidden="true" />
             <bdi>
               {t('offers.giftTag', { offer: gift.offer_name })}
-              {gift.gift_title ? ` · ${gift.gift_title}` : ''}
+              {' · '}
+              {gift.gift_title ?? t('offers.pieceUnknown')}
             </bdi>
             <span className="tabular">{formatEGP(Number(gift.value_egp), locale)}</span>
+            {/* Which piece was the gift: needed when a discount spread over the order did not say. */}
+            {mayEdit && !back ? (
+              <button type="button" onClick={() => setNaming(gift)} aria-label={t('offers.namePiece')} className="rounded-full p-0.5 hover:bg-fuchsia-100">
+                <Pencil className="size-3" aria-hidden="true" />
+              </button>
+            ) : null}
             {mayEdit && gift.source === 'manual' ? (
-              <button type="button" onClick={() => void remove(gift)} aria-label={t('offers.removeGift')} className="rounded-full p-0.5 hover:bg-fuchsia-100">
+              <button type="button" onClick={() => setRemoving(gift)} aria-label={t('offers.removeGift')} className="rounded-full p-0.5 hover:bg-fuchsia-100">
                 <X className="size-3" aria-hidden="true" />
               </button>
             ) : null}
@@ -79,6 +90,35 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
         </button>
       ) : null}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+      {naming ? (
+        <NamePieceDialog
+          gift={naming}
+          orderId={row.id}
+          onClose={() => setNaming(null)}
+          onDone={() => {
+            setNaming(null);
+            toast(t('offers.pieceNamed'));
+            void load();
+          }}
+        />
+      ) : null}
+
+      {removing ? (
+        <Modal open title={t('offers.removeTitle', { orderNumber: row.order_number })} onClose={() => setRemoving(null)}>
+          <div className="space-y-3">
+            <p className="text-sm">{t('offers.removeHelp')}</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setRemoving(null)}>
+                {t('orders.keepOrder')}
+              </Button>
+              <Button variant="danger" onClick={() => void remove(removing)}>
+                {t('offers.removeConfirm')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
 
       {adding ? (
         <AddGiftDialog
@@ -201,6 +241,82 @@ function AddGiftDialog({
         <div className="flex gap-2 pt-1">
           <Button className="flex-1" onClick={() => void submit()} disabled={busy || !offers || offers.length === 0}>
             {busy ? t('app.loading') : t('offers.addGift')}
+          </Button>
+          <Button variant="secondary" onClick={onClose}>
+            {t('app.cancel')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Which piece of the order was the gift. Kept when Shopify sends the order again. */
+function NamePieceDialog({
+  gift,
+  orderId,
+  onClose,
+  onDone,
+}: {
+  gift: OfferGift;
+  orderId: string;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useLocale();
+  const [lines, setLines] = useState<Array<{ id: string; title: string; variant_title: string | null; sku: string }> | null>(null);
+  const [lineId, setLineId] = useState(gift.order_line_item_id ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('order_line_items')
+      .select('id, title, variant_title, sku')
+      .eq('order_id', orderId)
+      .order('created_at')
+      .then(({ data }) => {
+        if (cancelled) return;
+        const list = (data ?? []) as Array<{ id: string; title: string; variant_title: string | null; sku: string }>;
+        setLines(list);
+        setLineId((current) => current || list[0]?.id || '');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orderId]);
+
+  async function submit() {
+    if (!lineId) return;
+    setBusy(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc('set_offer_gift_piece', { p_gift_id: gift.id, p_order_line_item_id: lineId });
+    setBusy(false);
+    if (rpcError) {
+      setError(arabicError(rpcError));
+      return;
+    }
+    onDone();
+  }
+
+  return (
+    <Modal open title={t('offers.namePieceTitle', { offer: gift.offer_name })} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={t('offers.giftItem')}>
+          <Select value={lineId} onChange={(event) => setLineId(event.target.value)} disabled={!lines}>
+            {(lines ?? []).map((line) => (
+              <option key={line.id} value={line.id}>
+                {[line.title, line.variant_title].filter(Boolean).join(' · ')}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <p className="text-xs text-stone-500">{t('offers.namePieceHelp')}</p>
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+        <div className="flex gap-2 pt-1">
+          <Button className="flex-1" onClick={() => void submit()} disabled={busy || !lineId}>
+            {busy ? t('app.loading') : t('offers.save')}
           </Button>
           <Button variant="secondary" onClick={onClose}>
             {t('app.cancel')}

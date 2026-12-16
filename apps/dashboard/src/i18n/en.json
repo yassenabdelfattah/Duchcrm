@@ -1932,6 +1932,21 @@
     "noActiveOffer": "No offer is on right now.",
     "removeGift": "Remove gift",
     "removeFromShopify": "This gift comes from the order's discount in Shopify. Remove the discount there.",
-    "offerGift": "Offer gift"
+    "offerGift": "Offer gift",
+    "saleGift": "Offer gift",
+    "noGift": "No gift",
+    "whichPiece": "Which product is the gift?",
+    "removeSaleGift": "Remove the gift",
+    "givenAtSale": "Given with the order in the CRM",
+    "giftCounted": "{{offer}}: {{title}} given free ({{amount}}), counted against the offer.",
+    "giftNotCounted": "The order was recorded with the discount, but the gift was not counted against {{offer}}. Open the order and add it with \"Add offer gift\".",
+    "pieceUnknown": "gift not named",
+    "namePiece": "Name the gift",
+    "namePieceTitle": "Which product was the {{offer}} gift?",
+    "namePieceHelp": "Kept even when Shopify sends the order again.",
+    "pieceNamed": "Gift named.",
+    "removeTitle": "Remove the gift from {{orderNumber}}",
+    "removeHelp": "The gift comes off the offer budget. The discount on the order does not change: to charge the customer for it, edit the order and remove the discount.",
+    "removeConfirm": "Remove the gift"
   }
 }

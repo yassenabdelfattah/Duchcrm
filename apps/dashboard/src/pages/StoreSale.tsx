@@ -51,6 +51,8 @@ export interface CompletedSale {
   payment_method: PaymentMethod;
   created_at: string;
   lines: BasketLine[];
+  /** An offer's gift given with it, and whether it was counted against the offer. */
+  gift?: { offer: string; title: string; value: number; recorded: boolean };
 }
 
 /**
@@ -82,6 +84,11 @@ export function StoreSale() {
   const [shipping, setShipping] = useState('');
   const [note, setNote] = useState('');
   const [discount, setDiscount] = useState('');
+  // An offer's gift given with the order: which offer, and which piece of the
+  // basket is free. Its price joins the order's discount.
+  const [offers, setOffers] = useState<Array<{ id: string; name: string }>>([]);
+  const [giftOfferId, setGiftOfferId] = useState('');
+  const [giftVariantId, setGiftVariantId] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState<CompletedSale | null>(null);
@@ -287,9 +294,39 @@ export function StoreSale() {
     );
   };
 
+  // The offers running now, for a gift given with the order.
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('offers')
+      .select('id, name')
+      .eq('is_active', true)
+      .order('starts_on', { ascending: false })
+      .then(({ data }) => {
+        if (!cancelled) setOffers((data ?? []) as Array<{ id: string; name: string }>);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // One piece is the gift, worth what it sells for. Gone from the basket, no gift.
+  const giftOffer = offers.find((offer) => offer.id === giftOfferId) ?? null;
+  const giftLine = giftOffer ? (basket.find((line) => line.variant_id === giftVariantId) ?? null) : null;
+  const giftValue = giftLine ? Number(giftLine.unit_price_egp) : 0;
+  const manualDiscount = Number(discount) || 0;
+
+  function chooseGiftOffer(offerId: string) {
+    setGiftOfferId(offerId);
+    // The last piece added is most often the gift picked from the gift list.
+    if (offerId && !basket.some((line) => line.variant_id === giftVariantId)) {
+      setGiftVariantId(basket[basket.length - 1]?.variant_id ?? '');
+    }
+  }
+
   const totals = useMemo(
-    () => calculateBasket(basket, Number(discount) || 0),
-    [basket, discount],
+    () => calculateBasket(basket, manualDiscount + giftValue),
+    [basket, manualDiscount, giftValue],
   );
 
   // --- Completing ----------------------------------------------------------
@@ -350,7 +387,8 @@ export function StoreSale() {
         // database returns the first sale instead of selling the stock again.
         p_idempotency_key: idempotencyKey.current,
         p_customer_id: customerId,
-        p_discount_egp: Number(discount) || 0,
+        // The order's own discount, and the gift's price on top of it.
+        p_discount_egp: manualDiscount + giftValue,
         p_note: note || null,
         p_channel: channel,
         // Shipping is only offered for something being sent, so a shop sale
@@ -381,6 +419,20 @@ export function StoreSale() {
         created_at: string;
       };
 
+      // The gift counted against its offer, on the piece that was free. The
+      // sale stands either way; a gift not counted is said, to add on the order.
+      let gift: CompletedSale['gift'];
+      if (giftOffer && giftLine) {
+        const { error: giftError } = await supabase.rpc('add_offer_gift', {
+          p_order_id: order.id,
+          p_offer_id: giftOffer.id,
+          p_value_egp: giftValue,
+          p_gift_title: giftLine.title,
+          p_note: t('offers.givenAtSale'),
+        });
+        gift = { offer: giftOffer.name, title: giftLine.title, value: giftValue, recorded: !giftError };
+      }
+
       setCompleted({
         order_id: order.id,
         order_number: order.order_number,
@@ -390,6 +442,7 @@ export function StoreSale() {
         payment_method: payment,
         created_at: order.created_at,
         lines: basket,
+        gift,
       });
 
       // Fast path to Shopify. The outbox already holds these variants, so if
@@ -417,6 +470,8 @@ export function StoreSale() {
     setResults([]);
     setNote('');
     setDiscount('');
+    setGiftOfferId('');
+    setGiftVariantId('');
     setCustomerPhone('');
     setCustomerName('');
     setShipping('');
@@ -452,6 +507,22 @@ export function StoreSale() {
                 amount: formatEGP(completed.shipping_egp, locale),
               })}
             </p>
+          ) : null}
+
+          {completed.gift ? (
+            completed.gift.recorded ? (
+              <p className="mt-2 text-sm text-emerald-900">
+                {t('offers.giftCounted', {
+                  offer: completed.gift.offer,
+                  title: completed.gift.title,
+                  amount: formatEGP(completed.gift.value, locale),
+                })}
+              </p>
+            ) : (
+              <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+                {t('offers.giftNotCounted', { offer: completed.gift.offer })}
+              </p>
+            )
           ) : null}
 
           {/* A shipped order is not finished, and saying "sale recorded" and
@@ -734,6 +805,41 @@ export function StoreSale() {
             />
           </Field>
 
+          {offers.length > 0 && basket.length > 0 ? (
+            <div className="space-y-2 rounded-lg border border-dashed border-duch-line p-3">
+              <Field label={t('offers.saleGift')}>
+                <Select value={giftOfferId} onChange={(event) => chooseGiftOffer(event.target.value)}>
+                  <option value="">{t('offers.noGift')}</option>
+                  {offers.map((offer) => (
+                    <option key={offer.id} value={offer.id}>
+                      {offer.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {giftOffer ? (
+                <>
+                  <Field label={t('offers.whichPiece')}>
+                    <Select value={giftVariantId} onChange={(event) => setGiftVariantId(event.target.value)}>
+                      {basket.map((line) => (
+                        <option key={line.variant_id} value={line.variant_id}>
+                          {[line.title, line.variant_label, formatEGP(Number(line.unit_price_egp), locale)].filter(Boolean).join(' · ')}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <button
+                    type="button"
+                    onClick={() => chooseGiftOffer('')}
+                    className="text-xs font-semibold text-red-700 underline"
+                  >
+                    {t('offers.removeSaleGift')}
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+
           <Field label={t('sale.note')}>
             <Input value={note} onChange={(event) => setNote(event.target.value)} />
           </Field>
@@ -743,12 +849,20 @@ export function StoreSale() {
               <dt className="text-stone-600">{t('sale.subtotal')}</dt>
               <dd className="tabular font-semibold">{formatEGP(totals.subtotal_egp, locale)}</dd>
             </div>
-            {totals.discount_egp > 0 ? (
+            {manualDiscount > 0 ? (
               <div className="flex justify-between">
                 <dt className="text-stone-600">{t('sale.discount')}</dt>
                 <dd className="tabular font-semibold">
-                  −{formatEGP(totals.discount_egp, locale)}
+                  −{formatEGP(manualDiscount, locale)}
                 </dd>
+              </div>
+            ) : null}
+            {giftLine && giftOffer ? (
+              <div className="flex justify-between text-fuchsia-800">
+                <dt>
+                  <bdi>{t('offers.giftTag', { offer: giftOffer.name })}</bdi>
+                </dt>
+                <dd className="tabular font-semibold">−{formatEGP(giftValue, locale)}</dd>
               </div>
             ) : null}
             <div className="flex justify-between border-t border-duch-line pt-2 text-base">
