@@ -84,7 +84,8 @@ revoke insert, update, delete on public.offers, public.order_offer_gifts from au
 
 -- --- Reading the gift off what Shopify sent ------------------------------------------------
 
--- The newest copy of the order Shopify sent decides: its discounts whose
+-- The newest copy of the order Shopify sent decides - newest by Shopify's
+-- updated_at, since webhooks can arrive out of order: its discounts whose
 -- title is an offer's, and what they took off. An order placed outside an
 -- offer's dates is not its gift.
 create or replace function public.sync_offer_gifts_for_shopify_order(p_shopify_order_id bigint)
@@ -110,12 +111,13 @@ begin
     return;
   end if;
 
+  -- Newest by Shopify's own clock: webhooks can arrive out of order.
   select payload into v_payload
     from public.webhook_events
    where topic like 'orders/%'
      and payload ->> 'id' = p_shopify_order_id::text
      and payload ? 'line_items'
-   order by received_at desc
+   order by (payload ->> 'updated_at')::timestamptz desc nulls last, received_at desc
    limit 1;
   if v_payload is null then
     return;

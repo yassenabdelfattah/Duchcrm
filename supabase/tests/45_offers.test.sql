@@ -49,6 +49,8 @@ returns void language sql as $$
   values (p_webhook, 'orders/updated', jsonb_build_object(
     'id', 990000 + p_n,
     'name', 'OFFER-' || p_n,
+    -- Shopify's own clock: each copy newer than the one before.
+    'updated_at', clock_timestamp(),
     'discount_applications', case when p_title is null then '[]'::jsonb
                                   else jsonb_build_array(jsonb_build_object('title', p_title, 'type', p_type)) end,
     'line_items', jsonb_build_array(
