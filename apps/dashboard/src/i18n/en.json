@@ -29,7 +29,8 @@
     "newOrderSound": "New order sound",
     "on": "On",
     "off": "Off",
-    "log": "Log"
+    "log": "Log",
+    "offers": "Offers"
   },
   "auth": {
     "signIn": "Sign in",
@@ -457,7 +458,8 @@
     "deleteHelp": "The statement and all its lines ({{count}}) will be deleted. Any order it marked paid goes back to unpaid and waits for its real statement. Orders paid any other way do not change.",
     "deleteConfirm": "Yes, delete it",
     "deleted": "Deleted statement {{reference}}.",
-    "deleteReviewed": "This statement has been reviewed. Reopen it first, then delete it."
+    "deleteReviewed": "This statement has been reviewed. Reopen it first, then delete it.",
+    "giftsOf": "Gifts of"
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",
@@ -1356,7 +1358,8 @@
     "settlements": "Settlements",
     "sync": "Sync",
     "staff": "Staff",
-    "log": "Log"
+    "log": "Log",
+    "offers": "Offers"
   },
   "home": {
     "morning": "Good morning",
@@ -1863,5 +1866,72 @@
     "deleteConfirm": "This deletes the starting balance of every size of {{title}}. Stock does not change.",
     "deleteYes": "Yes, delete",
     "deleted": "Deleted the balance of {{title}}."
+  },
+  "offers": {
+    "title": "Offers",
+    "new": "New offer",
+    "edit": "Edit",
+    "editTitle": "Edit {{name}}",
+    "help": "Each offer and its budget: the gifts given and what is left. Website gifts are counted by themselves from the offer's discount in Shopify; any other gift is added on the order.",
+    "empty": "No offers yet.",
+    "on": "On",
+    "off": "Off",
+    "near": "Running low",
+    "full": "Budget used up",
+    "matches": "Shopify discount:",
+    "noTitle": "No Shopify discount (gifts are added by hand)",
+    "ofBudget": "of {{budget}}",
+    "left": "{{amount}} left",
+    "gifts": "Gifts given",
+    "pending": "Awaiting payment",
+    "paid": "Paid",
+    "cameBack": "Came back or cancelled",
+    "turnOffInShopify": "Switch the discount off in Shopify so the budget is not exceeded. Switching it off here only stops the warnings.",
+    "showGifts": "Show gifts ({{count}})",
+    "hideGifts": "Hide gifts",
+    "noGifts": "No gifts yet.",
+    "giftUnnamed": "Gift (discount spread over the order)",
+    "fromShopify": "From Shopify",
+    "byHand": "By hand",
+    "state": {
+      "pending": "Awaiting payment",
+      "paid": "Paid",
+      "cancelled": "Cancelled",
+      "returned": "Came back"
+    },
+    "alertNear": "{{name}} budget is running low",
+    "alertFull": "{{name}} budget is used up",
+    "alertFigures": "{{used}} of {{budget}} used · {{left}} left",
+    "name": "Offer name",
+    "namePlaceholder": "Winter offer",
+    "shopifyTitle": "Discount name in Shopify",
+    "shopifyTitleHint": "Exactly as it is in Shopify; upper or lower case does not matter. Any discount with this name counts as the offer's gift, even one typed by hand.",
+    "budget": "Budget (EGP)",
+    "warnAt": "Warn me at (%)",
+    "startsOn": "Starts",
+    "endsOn": "Ends (optional)",
+    "activeLabel": "The offer is on",
+    "activeHelp": "Switching it off here only stops the warnings. The discount itself is switched off in Shopify, and any gift that still comes in is counted.",
+    "save": "Save",
+    "saved": "Offer saved.",
+    "incomplete": "Enter the name, the budget and the start date.",
+    "badPct": "The warning share is a number from 1 to 100.",
+    "giftTag": "{{offer}} gift",
+    "addGift": "Add offer gift",
+    "addGiftTitle": "Offer gift on {{orderNumber}}",
+    "offer": "Offer",
+    "giftItem": "Gift",
+    "giftValue": "Its value (EGP)",
+    "giftValueHint": "What it sells for, as the budget was set.",
+    "note": "Note",
+    "notePlaceholder": "Applied as a custom discount in Shopify, say",
+    "giftAdded": "Gift added to the offer.",
+    "giftRemoved": "Gift removed from the offer.",
+    "giftIncomplete": "Choose the offer and enter the gift's value.",
+    "alreadyGift": "This order already has this offer's gift.",
+    "noActiveOffer": "No offer is on right now.",
+    "removeGift": "Remove gift",
+    "removeFromShopify": "This gift comes from the order's discount in Shopify. Remove the discount there.",
+    "offerGift": "Offer gift"
   }
 }

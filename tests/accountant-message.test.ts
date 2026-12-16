@@ -288,4 +288,16 @@ describe('accountantMessage', () => {
     ]);
     expect(one.startsWith('CSHP--1')).toBe(false);
   });
+
+  it('closes with each offer\'s gifts, after the net and without changing it', () => {
+    const lines = [line({ order_number: '#1703', collected_egp: 2260 })];
+    const plain = accountantMessage([{ title: 'Silver Baggy Sweatpants', quantity: 1, total_egp: 675 }], lines, t);
+    const withGifts = accountantMessage([{ title: 'Silver Baggy Sweatpants', quantity: 1, total_egp: 675 }], lines, t, undefined, undefined, [
+      { label: 'عرض الشتاء', count: 2, value: 1400 },
+      { label: 'Nothing', count: 0, value: 0 },
+    ]);
+
+    expect(withGifts.startsWith(plain)).toBe(true);
+    expect(withGifts.slice(plain.length)).toBe(['', '--------------------', 'هدايا عرض الشتاء * 2 = 1,400'].join('\n'));
+  });
 });

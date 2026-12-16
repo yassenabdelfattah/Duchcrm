@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { useGetIdentity } from '@refinedev/core';
+import { can, cairoDate, formatDate, formatEGP } from '@duch/shared';
+import { supabase } from '../lib/supabase';
+import { arabicError } from '../lib/errors';
+import { offerWarning, type GiftState, type OfferBudget, type OfferGift } from '../lib/offers';
+import type { StaffIdentity } from '../providers/authProvider';
+import { useLocale } from '../i18n';
+import {
+  Badge,
+  Button,
+  Card,
+  Code,
+  EmptyState,
+  ErrorNote,
+  Field,
+  Input,
+  ListSkeleton,
+  Modal,
+  StatusPill,
+  cx,
+  toast,
+  type StatusTone,
+} from '../components/ui';
+
+/**
+ * Offers and what they have given away, against their budgets (the owner,
+ * 2026-12-16). A website order's gift is read from its discount in Shopify;
+ * any other is added on the order. Switching an offer off here stops the
+ * warnings only: the discount itself is switched off in Shopify.
+ */
+
+const GIFT_TONE: Record<GiftState, StatusTone> = { pending: 'wait', paid: 'done', cancelled: 'closed', returned: 'back' };
+
+export function Offers() {
+  const { t, locale } = useLocale();
+  const { data: identity } = useGetIdentity<StaffIdentity>();
+  const mayManage = can(identity?.permissions, 'products.manage');
+
+  const [offers, setOffers] = useState<OfferBudget[] | null>(null);
+  const [gifts, setGifts] = useState<OfferGift[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [editing, setEditing] = useState<OfferBudget | 'new' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [budgets, given] = await Promise.all([
+      supabase.from('v_offer_budget').select('*').order('starts_on', { ascending: false }),
+      supabase.from('v_offer_gifts').select('*').order('ordered_on', { ascending: false }).limit(1000),
+    ]);
+    if (budgets.error || given.error) {
+      setError(arabicError((budgets.error ?? given.error)!));
+      setOffers([]);
+      return;
+    }
+    const list = (budgets.data ?? []) as OfferBudget[];
+    setOffers(list);
+    setGifts((given.data ?? []) as OfferGift[]);
+    setOpen((current) => current ?? list.find((offer) => offer.is_active)?.offer_id ?? list[0]?.offer_id ?? null);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const money = (value: number) => formatEGP(Number(value), locale);
+
+  if (!offers) return <ListSkeleton label={t('app.loading')} />;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-lg font-extrabold">{t('offers.title')}</h1>
+        {mayManage ? (
+          <Button className="ms-auto" onClick={() => setEditing('new')}>
+            {t('offers.new')}
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-xs text-stone-500">{t('offers.help')}</p>
+
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+      {offers.length === 0 ? (
+        <EmptyState title={t('offers.empty')} />
+      ) : (
+        offers.map((offer) => {
+          const level = offerWarning(offer);
+          const share = Number(offer.budget_egp) > 0 ? Math.min(1, Number(offer.used_egp) / Number(offer.budget_egp)) : 0;
+          const own = gifts.filter((gift) => gift.offer_id === offer.offer_id);
+          const isOpen = open === offer.offer_id;
+          return (
+            <Card key={offer.offer_id} className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-extrabold">
+                  <bdi>{offer.name}</bdi>
+                </h2>
+                <Badge tone={offer.is_active ? 'good' : 'neutral'}>{t(offer.is_active ? 'offers.on' : 'offers.off')}</Badge>
+                {level ? (
+                  <Badge tone={level === 'full' ? 'bad' : 'warn'}>{t(level === 'full' ? 'offers.full' : 'offers.near')}</Badge>
+                ) : null}
+                {mayManage ? (
+                  <Button variant="secondary" className="ms-auto min-h-9 px-3 text-xs" onClick={() => setEditing(offer)}>
+                    {t('offers.edit')}
+                  </Button>
+                ) : null}
+              </div>
+
+              <p className="text-xs text-stone-500">
+                {offer.shopify_discount_title ? (
+                  <>
+                    <bdi>{t('offers.matches')}</bdi> <bdi className="font-semibold text-stone-700">{offer.shopify_discount_title}</bdi>
+                  </>
+                ) : (
+                  t('offers.noTitle')
+                )}
+                {' · '}
+                <bdi>
+                  {formatDate(offer.starts_on, locale)}
+                  {offer.ends_on ? ` – ${formatDate(offer.ends_on, locale)}` : ''}
+                </bdi>
+              </p>
+
+              {/* How much of the budget is gone. */}
+              <div className="space-y-1">
+                <div className="h-3 overflow-hidden rounded-full bg-stone-100">
+                  <div
+                    className={cx('h-full rounded-full', level === 'full' ? 'bg-red-600' : level === 'near' ? 'bg-amber-500' : 'bg-duch-ink')}
+                    style={{ width: `${Math.round(share * 100)}%` }}
+                  />
+                </div>
+                <p className="tabular flex flex-wrap justify-between gap-2 text-sm">
+                  <span>
+                    <span className="font-extrabold">{money(offer.used_egp)}</span>{' '}
+                    <span className="text-stone-500">{t('offers.ofBudget', { budget: money(offer.budget_egp) })}</span>
+                  </span>
+                  <span className={cx('font-bold', Number(offer.left_egp) < 0 ? 'text-red-700' : 'text-emerald-700')}>
+                    {t('offers.left', { amount: money(offer.left_egp) })}
+                  </span>
+                </p>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                <Figure label={t('offers.gifts')} value={String(offer.gifts)} />
+                <Figure label={t('offers.pending')} value={money(offer.pending_egp)} />
+                <Figure label={t('offers.paid')} value={money(offer.paid_egp)} />
+                <Figure label={t('offers.cameBack')} value={String(offer.gifts_back)} />
+              </dl>
+
+              {level ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{t('offers.turnOffInShopify')}</p> : null}
+
+              <button
+                type="button"
+                onClick={() => setOpen(isOpen ? null : offer.offer_id)}
+                className="text-xs font-semibold text-duch-accent hover:underline"
+              >
+                {isOpen ? t('offers.hideGifts') : t('offers.showGifts', { count: own.length })}
+              </button>
+
+              {isOpen ? (
+                own.length === 0 ? (
+                  <p className="text-sm text-stone-500">{t('offers.noGifts')}</p>
+                ) : (
+                  <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
+                    {own.map((gift) => (
+                      <li key={gift.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                        <Link
+                          to={`/orders?q=${encodeURIComponent(gift.order_number)}`}
+                          className="font-semibold underline decoration-stone-300 underline-offset-2"
+                        >
+                          <Code>{gift.order_number}</Code>
+                        </Link>
+                        <span className="min-w-0 flex-1">
+                          <bdi className="block">{gift.gift_title ?? t('offers.giftUnnamed')}</bdi>
+                          <span className="block text-xs text-stone-500">
+                            {[formatDate(gift.ordered_on, locale), gift.customer_name, t(gift.source === 'shopify' ? 'offers.fromShopify' : 'offers.byHand')]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </span>
+                        <StatusPill tone={GIFT_TONE[gift.state]}>{t(`offers.state.${gift.state}`)}</StatusPill>
+                        <span
+                          className={cx(
+                            'tabular w-24 text-end font-bold',
+                            (gift.state === 'cancelled' || gift.state === 'returned') && 'text-stone-400 line-through',
+                          )}
+                        >
+                          {money(gift.value_egp)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : null}
+            </Card>
+          );
+        })
+      )}
+
+      {editing ? (
+        <OfferDialog
+          offer={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            toast(t('offers.saved'));
+            void load();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-stone-50 px-3 py-2">
+      <dt className="text-xs text-stone-500">{label}</dt>
+      <dd className="tabular font-bold">{value}</dd>
+    </div>
+  );
+}
+
+/** An offer set up or changed. Saving reads back every gift Shopify already sent under its title. */
+function OfferDialog({ offer, onClose, onSaved }: { offer: OfferBudget | null; onClose: () => void; onSaved: () => void }) {
+  const { t } = useLocale();
+  const [name, setName] = useState(offer?.name ?? '');
+  const [title, setTitle] = useState(offer?.shopify_discount_title ?? '');
+  const [budget, setBudget] = useState(offer ? String(Number(offer.budget_egp)) : '');
+  const [startsOn, setStartsOn] = useState(offer?.starts_on ?? cairoDate());
+  const [endsOn, setEndsOn] = useState(offer?.ends_on ?? '');
+  const [warnAt, setWarnAt] = useState(String(offer?.warn_at_pct ?? 80));
+  const [active, setActive] = useState(offer?.is_active ?? true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const amount = Number(budget);
+    const pct = Number(warnAt);
+    if (!name.trim() || !Number.isFinite(amount) || amount < 0 || !startsOn) {
+      setError(t('offers.incomplete'));
+      return;
+    }
+    if (!Number.isInteger(pct) || pct < 1 || pct > 100) {
+      setError(t('offers.badPct'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc('save_offer', {
+      p_id: offer?.offer_id ?? null,
+      p_name: name.trim(),
+      p_shopify_discount_title: title.trim() || null,
+      p_budget_egp: amount,
+      p_starts_on: startsOn,
+      p_ends_on: endsOn || null,
+      p_is_active: active,
+      p_warn_at_pct: pct,
+    });
+    setBusy(false);
+    if (rpcError) {
+      setError(arabicError(rpcError));
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <Modal open title={offer ? t('offers.editTitle', { name: offer.name }) : t('offers.new')} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={t('offers.name')}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus placeholder={t('offers.namePlaceholder')} />
+        </Field>
+        <Field label={t('offers.shopifyTitle')} hint={t('offers.shopifyTitleHint')}>
+          <Input value={title} onChange={(event) => setTitle(event.target.value)} dir="ltr" placeholder="WINTER OFFER" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('offers.budget')}>
+            <Input value={budget} onChange={(event) => setBudget(event.target.value)} inputMode="decimal" dir="ltr" className="tabular" />
+          </Field>
+          <Field label={t('offers.warnAt')}>
+            <Input value={warnAt} onChange={(event) => setWarnAt(event.target.value)} inputMode="numeric" dir="ltr" className="tabular" />
+          </Field>
+          <Field label={t('offers.startsOn')}>
+            <Input type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} />
+          </Field>
+          <Field label={t('offers.endsOn')}>
+            <Input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} />
+          </Field>
+        </div>
+        <label className="flex min-h-11 items-center gap-3 rounded-lg border border-duch-line px-3 text-sm font-semibold">
+          <input type="checkbox" className="size-5 accent-duch-ink" checked={active} onChange={(event) => setActive(event.target.checked)} />
+          {t('offers.activeLabel')}
+        </label>
+        <p className="text-xs text-stone-500">{t('offers.activeHelp')}</p>
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+        <div className="flex gap-2 pt-1">
+          <Button className="flex-1" onClick={() => void save()} disabled={busy}>
+            {busy ? t('app.loading') : t('offers.save')}
+          </Button>
+          <Button variant="secondary" onClick={onClose}>
+            {t('app.cancel')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

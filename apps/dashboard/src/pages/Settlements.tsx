@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Pencil } from 'lucide-react';
+import { Gift, Pencil } from 'lucide-react';
+import { counts, giftTotals, type OfferGift } from '../lib/offers';
 import { cairoDate, can, formatDate, formatEGP, sumMoney } from '@duch/shared';
 import { useGetIdentity } from '@refinedev/core';
 import { supabase } from '../lib/supabase';
@@ -478,6 +479,8 @@ function SettlementDetail({
   const [lines, setLines] = useState<StatementLine[] | null>(null);
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
+  // The offer gifts on the statement's orders: a tag on the line, a line for the accountant.
+  const [gifts, setGifts] = useState<OfferGift[]>([]);
   const [preview, setPreview] = useState<ParcelPreview | null>(null);
   // The parcel chosen to go on the statement - its code - or '' for none yet.
   const [tracking, setTracking] = useState('');
@@ -534,6 +537,9 @@ function SettlementDetail({
     setHeader(row);
     setNetReceived(row?.net_received_egp == null ? '' : String(row.net_received_egp));
     setLines((detail.data ?? []) as StatementLine[]);
+    const orderIds = [...new Set(((detail.data ?? []) as StatementLine[]).map((line) => line.order_id).filter((id): id is string => Boolean(id)))];
+    const given = orderIds.length > 0 ? await supabase.from('v_offer_gifts').select('*').in('order_id', orderIds) : { data: [] };
+    setGifts((given.data ?? []) as OfferGift[]);
     setProducts((productRows.data ?? []) as ProductRow[]);
     setBreakdown((breakdownRow.data ?? null) as Breakdown | null);
     setOpenOrders((waiting.data ?? []) as AwaitingRow[]);
@@ -1080,7 +1086,15 @@ function SettlementDetail({
                         parcel and did not is a problem worth flagging. */}
                     <span className="block">
                       {line.order_number ? (
-                        <OrderLink orderNumber={line.order_number} />
+                        <>
+                          <OrderLink orderNumber={line.order_number} />
+                          {gifts.some((gift) => gift.order_id === line.order_id && counts(gift)) ? (
+                            <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-fuchsia-50 px-2 py-0.5 text-xs font-bold text-fuchsia-800">
+                              <Gift className="size-3" aria-hidden="true" />
+                              {t('offers.offerGift')}
+                            </span>
+                          ) : null}
+                        </>
                       ) : line.outcome === 'adjustment' ? (
                         <bdi className="font-semibold">{line.note ?? '—'}</bdi>
                       ) : (
@@ -1236,6 +1250,7 @@ function SettlementDetail({
           lines={lines}
           products={products}
           breakdown={breakdown}
+          gifts={giftTotals(gifts)}
         />
       ) : null}
 

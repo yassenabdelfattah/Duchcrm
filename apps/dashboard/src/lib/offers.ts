@@ -1,0 +1,76 @@
+/**
+ * Offers and their gifts, as v_offer_budget and v_offer_gifts give them
+ * (20261216090000_offers.sql), and the one rule for when an offer's budget
+ * needs someone to look: the home screen and the offers page say the same.
+ */
+
+export interface OfferBudget {
+  offer_id: string;
+  name: string;
+  shopify_discount_title: string | null;
+  budget_egp: number;
+  starts_on: string;
+  ends_on: string | null;
+  is_active: boolean;
+  warn_at_pct: number;
+  used_egp: number;
+  pending_egp: number;
+  paid_egp: number;
+  left_egp: number;
+  gifts: number;
+  gifts_back: number;
+  top_gift_egp: number;
+}
+
+export type GiftState = 'pending' | 'paid' | 'cancelled' | 'returned';
+
+export interface OfferGift {
+  id: string;
+  offer_id: string;
+  offer_name: string;
+  order_id: string;
+  order_number: string;
+  ordered_on: string;
+  customer_name: string | null;
+  order_line_item_id: string | null;
+  gift_title: string | null;
+  value_egp: number;
+  source: 'shopify' | 'manual';
+  note: string | null;
+  fulfillment_status: string;
+  payment_status: string;
+  state: GiftState;
+}
+
+/** A gift that was given: still to be paid for, or paid. Cancelled and returned ones gave their value back. */
+export const counts = (gift: Pick<OfferGift, 'state'>) => gift.state === 'pending' || gift.state === 'paid';
+
+/**
+ * Whether an offer that is on needs switching off in Shopify:
+ *   full  what is left cannot pay for another gift as dear as the dearest given;
+ *   near  the share of the budget it warns at has been used;
+ *   null  neither, or it is off already.
+ */
+export function offerWarning(offer: OfferBudget): 'full' | 'near' | null {
+  if (!offer.is_active) return null;
+  const budget = Number(offer.budget_egp);
+  const used = Number(offer.used_egp);
+  const left = Number(offer.left_egp);
+  const top = Number(offer.top_gift_egp);
+  if (left <= 0 || (top > 0 && left < top)) return 'full';
+  if (budget > 0 && used / budget >= Number(offer.warn_at_pct) / 100) return 'near';
+  return null;
+}
+
+/** Gifts summed per offer, for the accountant: how many and worth how much. */
+export function giftTotals(gifts: OfferGift[]): Array<{ label: string; count: number; value: number }> {
+  const byOffer = new Map<string, { label: string; count: number; value: number }>();
+  for (const gift of gifts) {
+    if (!counts(gift)) continue;
+    const row = byOffer.get(gift.offer_id) ?? { label: gift.offer_name, count: 0, value: 0 };
+    row.count += 1;
+    row.value += Number(gift.value_egp);
+    byOffer.set(gift.offer_id, row);
+  }
+  return [...byOffer.values()];
+}

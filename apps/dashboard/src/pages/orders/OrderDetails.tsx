@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { useLocale } from '../../i18n';
 import { Badge, Button, Code, StatusPill } from '../../components/ui';
 import { CustomerSignals, type CustomerSignalsData } from '../../components/CustomerSignals';
+import { OrderGifts } from './OrderGifts';
 import {
   RETURNABLE,
   courierName,
@@ -167,6 +168,8 @@ export function OrderDetails({
       </div>
 
       <CustomerSignals signals={signals} />
+
+      <OrderGifts row={row} mayEdit={perms.mayEdit} />
 
       {/* What they took. */}
       <ul className="divide-y divide-duch-line rounded-lg bg-white text-sm ring-1 ring-duch-line">

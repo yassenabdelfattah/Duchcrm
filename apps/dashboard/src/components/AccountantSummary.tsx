@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { formatDate, formatEGP } from '@duch/shared';
 import { useLocale } from '../i18n';
-import { accountantMessage } from '../lib/accountantMessage';
+import { accountantMessage, type MessageGifts } from '../lib/accountantMessage';
 import { copyText } from '../lib/clipboard';
 import { Button, Card, EmptyState } from './ui';
 
@@ -71,11 +71,14 @@ export function AccountantSummary({
   lines,
   products,
   breakdown,
+  gifts,
 }: {
   header: StatementHeader;
   lines: StatementLine[];
   products: ProductRow[];
   breakdown: Breakdown | null;
+  /** Offer gifts on the statement's orders, per offer. */
+  gifts?: MessageGifts[];
 }) {
   const { t, locale } = useLocale();
   const [status, setStatus] = useState<'idle' | 'copied' | 'selected'>('idle');
@@ -88,8 +91,8 @@ export function AccountantSummary({
   );
 
   const message = useMemo(
-    () => accountantMessage(products, lines, t, breakdown ? Number(breakdown.goods_egp) : undefined),
-    [products, lines, t, breakdown],
+    () => accountantMessage(products, lines, t, breakdown ? Number(breakdown.goods_egp) : undefined, undefined, gifts),
+    [products, lines, t, breakdown, gifts],
   );
 
   async function copy() {

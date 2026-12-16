@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
 import { accountantMessage } from '../lib/accountantMessage';
 import { copyText } from '../lib/clipboard';
+import { giftTotals, type OfferGift } from '../lib/offers';
 import { useLocale } from '../i18n';
 import { Badge, Button, ErrorNote, Spinner, cx } from './ui';
 import type { Breakdown, ProductRow, StatementLine } from './AccountantSummary';
@@ -59,6 +60,7 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
   const [lines, setLines] = useState<Line[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [breakdowns, setBreakdowns] = useState<BreakdownRow[]>([]);
+  const [gifts, setGifts] = useState<OfferGift[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'copied' | 'selected'>('idle');
   const messageBox = useRef<HTMLTextAreaElement>(null);
@@ -77,12 +79,15 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
       ),
       readAll<BreakdownRow>((a, b) => supabase.from('v_settlement_breakdown').select('*').in('settlement_id', ids).range(a, b)),
     ])
-      .then(([h, l, p, b]) => {
+      .then(async ([h, l, p, b]) => {
+        const orderIds = [...new Set(l.map((line) => line.order_id).filter((id): id is string => Boolean(id)))];
+        const given = orderIds.length > 0 ? await supabase.from('v_offer_gifts').select('*').in('order_id', orderIds) : { data: [] };
         if (cancelled) return;
         setHeaders(h);
         setLines(l);
         setProducts(p);
         setBreakdowns(b);
+        setGifts((given.data ?? []) as OfferGift[]);
       })
       .catch((caught: { message?: string; code?: string }) => {
         if (!cancelled) setError(arabicError(caught));
@@ -125,9 +130,10 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
             t,
             total.goods,
             headers.map((h) => ({ reference: h.reference, net_egp: Number(h.net_egp) })),
+            giftTotals(gifts),
           )
         : '',
-    [headers, merged, lines, t, total.goods],
+    [headers, merged, lines, t, total.goods, gifts],
   );
 
   async function copy() {

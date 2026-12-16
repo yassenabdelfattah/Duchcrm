@@ -43,6 +43,13 @@ const RULE = '--------------------';
 // The shared rounding, under the name this file always used.
 const cents = toPiastres;
 
+/** An offer's gifts on the statement: how many and what they would have sold for. */
+export interface MessageGifts {
+  label: string;
+  count: number;
+  value: number;
+}
+
 /** One statement in a combined message: its reference, and what it transferred. */
 export interface MessageStatement {
   reference: string | null;
@@ -58,6 +65,10 @@ export interface MessageStatement {
  * statements printed together: it opens with each statement and what it
  * transferred - the bank shows each as a transfer of its own - and everything
  * after is the statements added together, down to the combined net.
+ *
+ * `gifts`, when there are any, closes it with each offer's gifts on the
+ * statement - how many and what they sell for. Said for the record, after
+ * the net: a gift brought no money in, so nothing above changes.
  */
 export function accountantMessage(
   products: MessageProduct[],
@@ -65,6 +76,7 @@ export function accountantMessage(
   t: (key: string) => string,
   goods?: number,
   statements?: MessageStatement[],
+  gifts?: MessageGifts[],
 ): string {
   const n = (value: number) => PLAIN_NUMBER.format(cents(value));
   const out: string[] = [];
@@ -179,5 +191,11 @@ export function accountantMessage(
   }
 
   out.push(`${t('settlements.netLine')} = ${n(net)}`);
+
+  const given = (gifts ?? []).filter((gift) => gift.count > 0);
+  if (given.length > 0) {
+    out.push(RULE);
+    for (const gift of given) out.push(`${t('settlements.giftsOf')} ${gift.label} * ${gift.count} = ${n(gift.value)}`);
+  }
   return out.join('\n');
 }

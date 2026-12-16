@@ -17,6 +17,7 @@ import { supabase } from '../lib/supabase';
 import { useLocale } from '../i18n';
 import { readSeenAt } from '../hooks/useQueueAlert';
 import { InstallBanner } from '../components/InstallApp';
+import { OfferAlert } from '../components/OfferAlert';
 import { Badge, Card, Code, Spinner, cx, type StatusTone } from '../components/ui';
 import type { StaffIdentity } from '../providers/authProvider';
 
@@ -305,6 +306,10 @@ export function Dashboard() {
       </div>
 
       <InstallBanner />
+
+      {/* An offer's budget running out: for whoever reads the reports, who
+          switches it off in Shopify. */}
+      {can(perms, 'reports.read') ? <OfferAlert /> : null}
 
       <section className="space-y-3">
         <h2 className="text-sm font-extrabold text-stone-600">{t('home.todo')}</h2>
