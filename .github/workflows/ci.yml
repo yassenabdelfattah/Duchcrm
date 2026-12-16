@@ -40,9 +40,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # A fixed version: "latest" asks GitHub's API on every run, and its
+      # rate limit failed a run on 2026-12-16 before a test could start.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
       # Boots the local stack and applies every migration to a fresh
       # database - a migration that cannot apply fails here, not on push
       # day. Then the pgTAP suites run against it.
