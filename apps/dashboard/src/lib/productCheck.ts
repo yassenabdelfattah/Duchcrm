@@ -14,6 +14,8 @@ export interface CheckSale {
   variant_id: string | null;
   quantity: number;
   net_egp: number;
+  /** The money for its order is with us. */
+  paid?: boolean;
 }
 
 export interface CheckReturn {
@@ -73,6 +75,9 @@ export interface Figures {
   returned: number;
   sold: number;
   money: number;
+  /** Of those, the pieces whose money we have, and that money. */
+  paid: number;
+  paidMoney: number;
   defects: number;
   /** Right now, whatever the dates: on the shelf ... */
   left: number;
@@ -101,6 +106,8 @@ export const NO_FIGURES: Figures = {
   returned: 0,
   sold: 0,
   money: 0,
+  paid: 0,
+  paidMoney: 0,
   defects: 0,
   left: 0,
   leftValue: 0,
@@ -114,7 +121,7 @@ export const NO_FIGURES: Figures = {
   atFactoryValue: 0,
 };
 
-const MONEY_KEYS = new Set<keyof Figures>(['money', 'leftValue', 'toShipValue', 'roadValue', 'payLaterValue', 'atFactoryValue']);
+const MONEY_KEYS = new Set<keyof Figures>(['money', 'paidMoney', 'leftValue', 'toShipValue', 'roadValue', 'payLaterValue', 'atFactoryValue']);
 
 export function addFigures<T extends Figures>(sum: T, row: Figures): T {
   const next = { ...sum };
@@ -207,9 +214,14 @@ export function productCheck(input: {
     if (!row) continue;
     row.ordered += sale.quantity;
     row.money += Number(sale.net_egp);
+    if (sale.paid) {
+      row.paid += sale.quantity;
+      row.paidMoney += Number(sale.net_egp);
+    }
   }
 
   const periodOrders = new Set(sales.map((sale) => sale.order_id));
+  const paidOrders = new Set(sales.filter((sale) => sale.paid).map((sale) => sale.order_id));
   const reasons = new Map<string, number>();
   for (const back of returns) {
     if (!periodOrders.has(back.order_id)) continue;
@@ -217,6 +229,11 @@ export function productCheck(input: {
     if (!row) continue;
     row.returned += back.quantity;
     row.money -= Number(back.value_egp);
+    // Pieces of a paid order that came back were not paid for.
+    if (paidOrders.has(back.order_id)) {
+      row.paid -= back.quantity;
+      row.paidMoney -= Number(back.value_egp);
+    }
     const why = back.return_type === 'exchange' && !back.reason ? 'exchange' : (back.reason ?? 'unknown');
     reasons.set(why, (reasons.get(why) ?? 0) + back.quantity);
   }
@@ -277,7 +294,7 @@ export function productCheck(input: {
     if (row && inRange(defect.on, from, to)) row.defects += defect.quantity;
   }
 
-  const sizes = [...lines.values()].map((row) => ({ ...row, sold: row.ordered - row.returned, money: round(row.money) }));
+  const sizes = [...lines.values()].map((row) => ({ ...row, sold: row.ordered - row.returned, money: round(row.money), paidMoney: round(row.paidMoney) }));
   const totals = sizes.reduce<Figures>((sum, row) => addFigures(sum, row), { ...NO_FIGURES });
 
   return {

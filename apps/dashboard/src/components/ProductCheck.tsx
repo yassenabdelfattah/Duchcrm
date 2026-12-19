@@ -109,6 +109,20 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
       ]);
       if (damaged.error) throw damaged.error;
 
+      // Which of those orders we have the money for.
+      const orderIds = [...new Set(sales.map((sale) => sale.order_id))];
+      const paidIds = new Set<string>();
+      for (let i = 0; i < orderIds.length; i += 200) {
+        const { data: batch, error: failed } = await supabase
+          .from('orders')
+          .select('id')
+          .in('id', orderIds.slice(i, i + 200))
+          .in('payment_status', ['paid', 'partially_refunded']);
+        if (failed) throw failed;
+        for (const row of (batch ?? []) as { id: string }[]) paidIds.add(row.id);
+      }
+      for (const sale of sales) sale.paid = paidIds.has(sale.order_id);
+
       const lineIds = returns.map((r) => r.return_line_id);
       const conditions: CheckReturnCondition[] = [];
       for (let i = 0; i < lineIds.length; i += 200) {
@@ -246,9 +260,14 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
             {/* In the period, then right now. */}
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold">{t('productCheck.inPeriod')}</h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 <Figure label={t('productCheck.sold')} value={String(check.totals.sold)} hint={t('productCheck.ordered', { count: check.totals.ordered })} />
                 <Figure label={t('productCheck.money')} value={money(check.totals.money)} />
+                <Figure
+                  label={t('productCheck.paid')}
+                  value={money(check.totals.paidMoney)}
+                  hint={t('productCheck.paidPieces', { count: check.totals.paid })}
+                />
                 <Figure
                   label={t('productCheck.returned')}
                   value={String(check.totals.returned)}
@@ -359,6 +378,10 @@ function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; to
       <td className="px-2 py-2 text-end font-bold">{row.sold}</td>
       <td className="px-2 py-2 text-end text-stone-600">{row.returned}</td>
       <td className="whitespace-nowrap px-2 py-2 text-end">{money(row.money)}</td>
+      <td className="px-2 py-1.5 text-end">
+        <span className="block whitespace-nowrap font-semibold text-emerald-700">{money(row.paidMoney)}</span>
+        {row.paid > 0 ? <span className="block text-[11px] text-stone-500">{t('productCheck.paidPieces', { count: row.paid })}</span> : null}
+      </td>
       <td className={cx('px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>{row.defects}</td>
       <Now count={row.left} value={money(row.leftValue)} warn={row.left === 0} bold={bold} first />
       <Now count={row.toShip} value={money(row.toShipValue)} bold={bold} />
@@ -369,13 +392,13 @@ function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; to
   );
   return (
     <div className="overflow-x-auto rounded-lg border border-duch-line">
-      <table className="w-full min-w-[52rem] text-sm">
+      <table className="w-full min-w-[58rem] text-sm">
         <thead className="bg-stone-50 text-xs text-stone-500">
           <tr>
             <th rowSpan={2} className="sticky start-0 bg-stone-50 px-2 py-2 text-start font-semibold">
               {t('productCheck.size')}
             </th>
-            <th colSpan={4} className="border-b border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
+            <th colSpan={5} className="border-b border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
               {t('productCheck.inPeriod')}
             </th>
             <th colSpan={5} className="border-b border-s border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
@@ -386,6 +409,7 @@ function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; to
             <th className={head}>{t('productCheck.sold')}</th>
             <th className={head}>{t('productCheck.returnedShort')}</th>
             <th className={head}>{t('productCheck.money')}</th>
+            <th className={head}>{t('productCheck.paid')}</th>
             <th className={head}>{t('productCheck.defectsShort')}</th>
             <th className={cx(head, 'border-s border-duch-line')}>{t('productCheck.inStock')}</th>
             <th className={head}>{t('productCheck.toShip')}</th>

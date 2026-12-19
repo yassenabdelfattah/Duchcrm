@@ -139,3 +139,24 @@ describe('right now', () => {
     });
   });
 });
+
+describe('paid', () => {
+  it('counts the money we have, less what came back from paid orders', () => {
+    const check = productCheck({
+      variants,
+      sales: [
+        { ...sale('1', 'L', 2, 3000), paid: true },
+        sale('2', 'L'),
+      ],
+      returns: [
+        { return_line_id: 'r', order_id: '1', order_number: '#1', variant_id: 'L', quantity: 1, value_egp: 1500, reason: 'wrong_size', return_type: 'refusal', returned_on: '2026-12-10' },
+      ],
+      conditions: [],
+      damagedOut: [],
+      from: '',
+      to: '',
+    });
+    const { sold, money, paid, paidMoney } = check.totals;
+    expect({ sold, money, paid, paidMoney }).toEqual({ sold: 2, money: 3000, paid: 1, paidMoney: 1500 });
+  });
+});

@@ -1979,6 +1979,8 @@
     "removeConfirm": "Remove the gift"
   },
   "productCheck": {
+    "paidPieces": "{{count}} pieces",
+    "paid": "Paid",
     "gaveUp": "Not coming back",
     "factory": "the factory",
     "stillAway": "{{count}} still with {{who}} · {{days}} days",
@@ -2015,7 +2017,7 @@
     "defects": "Defects",
     "defectsShort": "Defect",
     "size": "Size",
-    "howSold": "In the dates: sold = ordered in those dates minus what came back from those orders; money is what customers pay for the pieces kept, after discounts. Right now is today, whatever the dates: in stock is valued at the selling price; to ship = ordered and still here; on the way = with the courier or our driver; paying later = delivered, the money not with us yet.",
+    "howSold": "In the dates: sold = ordered in those dates minus what came back from those orders; money is what customers pay for the pieces kept, after discounts. Paid = the money we have received for those pieces. Right now is today, whatever the dates: in stock is valued at the selling price; to ship = ordered and still here; on the way = with the courier or our driver; paying later = delivered, the money not with us yet.",
     "whyBack": "Why they came back",
     "defectList": "Pieces with a defect",
     "noDefects": "No defects recorded in this period.",
