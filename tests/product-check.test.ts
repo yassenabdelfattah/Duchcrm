@@ -62,3 +62,26 @@ describe('productCheck', () => {
     expect(check.sizes.map((s) => s.defects)).toEqual([3, 1]);
   });
 });
+
+describe('combineChecks', () => {
+  it('adds products together, size by size, keeping which product each defect is on', async () => {
+    const { combineChecks } = await import('../apps/dashboard/src/lib/productCheck');
+    const one = (left: number, defects = 0) =>
+      productCheck({
+        variants: [{ variant_id: 'L', label: 'L', left }],
+        sales: [sale('1', 'L')],
+        returns: [],
+        conditions: [],
+        damagedOut: defects ? [{ variant_id: 'L', quantity: defects, quantity_returned: defects, taken_on: '2026-12-01', note: null }] : [],
+        from: '',
+        to: '',
+      });
+    const combined = combineChecks([
+      { title: 'Black', check: one(2) },
+      { title: 'Grey', check: one(0, 3) },
+    ]);
+    expect(combined.totals).toEqual({ ordered: 2, returned: 0, sold: 2, money: 3000, left: 2, defects: 3 });
+    expect(combined.bySize).toEqual([{ label: 'L', ordered: 2, returned: 0, sold: 2, money: 3000, left: 2, defects: 3 }]);
+    expect(combined.defects.map((d) => [d.product, d.quantity])).toEqual([['Grey', 3]]);
+  });
+});

@@ -187,3 +187,47 @@ export function productCheck(input: {
     defects,
   };
 }
+
+export interface CombinedCheck {
+  totals: ProductCheck['totals'];
+  /** One size across every product, so L of all colours reads as one line. */
+  bySize: Omit<SizeLine, 'variant_id'>[];
+  reasons: ProductCheck['reasons'];
+  /** Every defect, with the product it is on. */
+  defects: (Defect & { product: string })[];
+}
+
+/** Several products at once (black, grey and brown together, 2026-12-19). */
+export function combineChecks(checks: { title: string; check: ProductCheck }[]): CombinedCheck {
+  const zero = { ordered: 0, returned: 0, sold: 0, money: 0, left: 0, defects: 0 };
+  const add = <T extends typeof zero>(sum: T, row: typeof zero): T => ({
+    ...sum,
+    ordered: sum.ordered + row.ordered,
+    returned: sum.returned + row.returned,
+    sold: sum.sold + row.sold,
+    money: round(sum.money + row.money),
+    left: sum.left + row.left,
+    defects: sum.defects + row.defects,
+  });
+
+  let totals = { ...zero };
+  const sizes = new Map<string, Omit<SizeLine, 'variant_id'>>();
+  const reasons = new Map<string, number>();
+  const defects: CombinedCheck['defects'] = [];
+  for (const { title, check } of checks) {
+    totals = add(totals, check.totals);
+    for (const row of check.sizes) {
+      const key = row.label;
+      sizes.set(key, add(sizes.get(key) ?? { label: key, ...zero }, row));
+    }
+    for (const row of check.reasons) reasons.set(row.reason, (reasons.get(row.reason) ?? 0) + row.quantity);
+    for (const defect of check.defects) defects.push({ ...defect, product: title });
+  }
+  defects.sort((a, b) => b.on.localeCompare(a.on));
+  return {
+    totals,
+    bySize: [...sizes.values()],
+    reasons: [...reasons.entries()].map(([reason, quantity]) => ({ reason, quantity })).sort((a, b) => b.quantity - a.quantity),
+    defects,
+  };
+}

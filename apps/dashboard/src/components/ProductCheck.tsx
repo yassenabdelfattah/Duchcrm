@@ -4,6 +4,7 @@ import { cairoDate, cairoDatePlusDays, formatDate, formatEGP } from '@duch/share
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
 import {
+  combineChecks,
   productCheck,
   type CheckDamagedOut,
   type CheckReturn,
@@ -11,14 +12,22 @@ import {
   type CheckSale,
   type CheckVariant,
   type DefectKind,
+  type SizeLine,
 } from '../lib/productCheck';
 import { useLocale } from '../i18n';
 import { Badge, ErrorNote, Field, Input, ListSkeleton, Modal, cx } from './ui';
 
 /**
- * A product before restocking: sold, money, returns and defects over a
- * period, size by size, against what is left now.
+ * Products before restocking: sold, money, returns and defects over a
+ * period, size by size, against what is left now. One product or several
+ * together (the three puffer colours at once).
  */
+
+export interface CheckProduct {
+  id: string;
+  title: string;
+  variants: CheckVariant[];
+}
 
 const PAGE = 1000;
 
@@ -44,17 +53,7 @@ type Preset = 'all' | '30' | '90' | 'custom';
 
 const DEFECT_TONE: Record<DefectKind, 'bad' | 'warn'> = { customer: 'bad', arrived_damaged: 'bad', from_stock: 'warn' };
 
-export function ProductCheckDialog({
-  productId,
-  title,
-  variants,
-  onClose,
-}: {
-  productId: string;
-  title: string;
-  variants: CheckVariant[];
-  onClose: () => void;
-}) {
+export function ProductCheckDialog({ products, onClose }: { products: CheckProduct[]; onClose: () => void }) {
   const { t, locale } = useLocale();
   const [preset, setPreset] = useState<Preset>('all');
   const [from, setFrom] = useState('');
@@ -66,7 +65,8 @@ export function ProductCheckDialog({
     let cancelled = false;
     setData(null);
     setError(null);
-    const ids = variants.map((v) => v.variant_id);
+    const productIds = products.map((product) => product.id);
+    const ids = products.flatMap((product) => product.variants.map((v) => v.variant_id));
 
     async function load() {
       const [sales, returns, damaged] = await Promise.all([
@@ -74,7 +74,7 @@ export function ProductCheckDialog({
           let query = supabase
             .from('v_report_lines')
             .select('order_id, order_number, variant_id, quantity, net_egp')
-            .eq('product_id', productId);
+            .in('product_id', productIds);
           if (from) query = query.gte('placed_on', from);
           if (to) query = query.lte('placed_on', to);
           return query.order('line_id').range(a, b);
@@ -83,7 +83,7 @@ export function ProductCheckDialog({
           supabase
             .from('v_report_returns')
             .select('return_line_id, order_id, order_number, variant_id, quantity, value_egp, reason, return_type, returned_on')
-            .eq('product_id', productId)
+            .in('product_id', productIds)
             .order('return_line_id')
             .range(a, b),
         ),
@@ -137,9 +137,30 @@ export function ProductCheckDialog({
     return () => {
       cancelled = true;
     };
-  }, [productId, variants, from, to]);
+  }, [products, from, to]);
 
-  const check = useMemo(() => (data ? productCheck({ ...data, variants, from, to }) : null), [data, variants, from, to]);
+  // Each product on its own, then all of them together.
+  const checks = useMemo(() => {
+    if (!data) return null;
+    return products.map((product) => {
+      const mine = new Set(product.variants.map((v) => v.variant_id));
+      const has = (id: string | null) => id !== null && mine.has(id);
+      return {
+        title: product.title,
+        check: productCheck({
+          variants: product.variants,
+          sales: data.sales.filter((row) => has(row.variant_id)),
+          returns: data.returns.filter((row) => has(row.variant_id)),
+          conditions: data.conditions,
+          damagedOut: data.damagedOut.filter((row) => has(row.variant_id)),
+          from,
+          to,
+        }),
+      };
+    });
+  }, [data, products, from, to]);
+  const check = useMemo(() => (checks ? combineChecks(checks) : null), [checks]);
+  const several = products.length > 1;
   const money = (value: number) => formatEGP(value, locale);
 
   function pick(next: Preset) {
@@ -154,8 +175,22 @@ export function ProductCheckDialog({
   }
 
   return (
-    <Modal open title={t('productCheck.title', { name: title })} onClose={onClose}>
+    <Modal
+      open
+      title={several ? t('productCheck.titleSeveral', { count: products.length }) : t('productCheck.title', { name: products[0]?.title ?? '' })}
+      onClose={onClose}
+    >
       <div className="space-y-4">
+        {several ? (
+          <div className="flex flex-wrap gap-1.5">
+            {products.map((product) => (
+              <Badge key={product.id}>
+                <bdi>{product.title}</bdi>
+              </Badge>
+            ))}
+          </div>
+        ) : null}
+
         {/* The period. */}
         <div className="space-y-2">
           <div className="flex flex-wrap gap-1.5">
@@ -208,37 +243,22 @@ export function ProductCheckDialog({
               />
             </div>
 
-            {/* Size by size. */}
-            <div className="overflow-x-auto rounded-lg border border-duch-line">
-              <table className="w-full text-sm">
-                <thead className="bg-stone-50 text-xs text-stone-500">
-                  <tr>
-                    <th className="px-2 py-2 text-start font-semibold">{t('productCheck.size')}</th>
-                    <th className="px-2 py-2 text-end font-semibold">{t('productCheck.sold')}</th>
-                    <th className="px-2 py-2 text-end font-semibold">{t('productCheck.returnedShort')}</th>
-                    <th className="px-2 py-2 text-end font-semibold">{t('productCheck.money')}</th>
-                    <th className="px-2 py-2 text-end font-semibold">{t('productCheck.left')}</th>
-                    <th className="px-2 py-2 text-end font-semibold">{t('productCheck.defectsShort')}</th>
-                  </tr>
-                </thead>
-                <tbody className="tabular divide-y divide-duch-line">
-                  {check.sizes.map((row) => (
-                    <tr key={row.variant_id}>
-                      <td className="px-2 py-2 font-bold">
-                        <bdi>{row.label || '—'}</bdi>
-                      </td>
-                      <td className="px-2 py-2 text-end font-bold">{row.sold}</td>
-                      <td className="px-2 py-2 text-end text-stone-600">{row.returned}</td>
-                      <td className="whitespace-nowrap px-2 py-2 text-end">{money(row.money)}</td>
-                      <td className={cx('px-2 py-2 text-end font-bold', row.left === 0 && 'text-red-700')}>{row.left}</td>
-                      <td className={cx('px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>
-                        {row.defects}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {/* Size by size: all of them together, then each on its own. */}
+            {several ? <h3 className="text-sm font-bold">{t('productCheck.allBySize')}</h3> : null}
+            <SizeTable rows={check.bySize} />
+            {several && checks
+              ? checks.map(({ title, check: own }) => (
+                  <div key={title} className="space-y-1.5">
+                    <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold">
+                      <bdi>{title}</bdi>
+                      <span className="tabular text-xs font-normal text-stone-500">
+                        {t('productCheck.summary', { sold: own.totals.sold, money: money(own.totals.money), left: own.totals.left })}
+                      </span>
+                    </h3>
+                    <SizeTable rows={own.sizes} />
+                  </div>
+                ))
+              : null}
             <p className="text-xs text-stone-500">{t('productCheck.howSold')}</p>
 
             {/* Why they came back. */}
@@ -267,7 +287,7 @@ export function ProductCheckDialog({
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone={DEFECT_TONE[defect.kind]}>{t(`productCheck.kind.${defect.kind}`)}</Badge>
                         <span className="font-bold">
-                          <bdi>{defect.label}</bdi> × {defect.quantity}
+                          <bdi>{several ? `${defect.product} · ${defect.label}` : defect.label}</bdi> × {defect.quantity}
                         </span>
                         <span className="ms-auto text-xs text-stone-500">{formatDate(defect.on, locale)}</span>
                       </div>
@@ -295,6 +315,40 @@ export function ProductCheckDialog({
         )}
       </div>
     </Modal>
+  );
+}
+
+function SizeTable({ rows }: { rows: Omit<SizeLine, 'variant_id'>[] }) {
+  const { t, locale } = useLocale();
+  return (
+    <div className="overflow-x-auto rounded-lg border border-duch-line">
+      <table className="w-full text-sm">
+        <thead className="bg-stone-50 text-xs text-stone-500">
+          <tr>
+            <th className="px-2 py-2 text-start font-semibold">{t('productCheck.size')}</th>
+            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.sold')}</th>
+            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.returnedShort')}</th>
+            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.money')}</th>
+            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.left')}</th>
+            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.defectsShort')}</th>
+          </tr>
+        </thead>
+        <tbody className="tabular divide-y divide-duch-line">
+          {rows.map((row) => (
+            <tr key={row.label}>
+              <td className="px-2 py-2 font-bold">
+                <bdi>{row.label || '—'}</bdi>
+              </td>
+              <td className="px-2 py-2 text-end font-bold">{row.sold}</td>
+              <td className="px-2 py-2 text-end text-stone-600">{row.returned}</td>
+              <td className="whitespace-nowrap px-2 py-2 text-end">{formatEGP(row.money, locale)}</td>
+              <td className={cx('px-2 py-2 text-end font-bold', row.left === 0 && 'text-red-700')}>{row.left}</td>
+              <td className={cx('px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>{row.defects}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

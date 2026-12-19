@@ -11,8 +11,7 @@ import { StockOutDialog, StockOutList, type PickRow } from '../components/StockO
 import { PiecesOut } from '../components/PiecesOut';
 import { StockBalance } from '../components/StockBalance';
 import { ScanButton } from '../components/ScanButton';
-import { ProductCheckDialog } from '../components/ProductCheck';
-import type { CheckVariant } from '../lib/productCheck';
+import { ProductCheckDialog, type CheckProduct } from '../components/ProductCheck';
 import {
   Badge,
   Button,
@@ -81,6 +80,15 @@ interface ProductGroup {
 type StockState = '' | 'out' | 'low' | 'in' | 'attention';
 type BulkMode = 'receive' | 'count';
 
+/** A product as the sales check takes it: every size, with what is left now. */
+function toCheck(group: ProductGroup): CheckProduct {
+  return {
+    id: group.id,
+    title: group.title,
+    variants: group.variants.map((v) => ({ variant_id: v.variant_id, label: variantLabel(v) || v.sku, left: v.quantity })),
+  };
+}
+
 function variantLabel(row: { size: string | null; color: string | null }): string {
   return [row.size, row.color].filter(Boolean).join(' / ');
 }
@@ -123,7 +131,7 @@ export function Stock() {
   const [bulk, setBulk] = useState<BulkMode | null>(null);
   const [takingOut, setTakingOut] = useState<PickRow[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [checking, setChecking] = useState<{ id: string; title: string; variants: CheckVariant[] } | null>(null);
+  const [checking, setChecking] = useState<CheckProduct[] | null>(null);
 
   const reload = () => setReloadToken((token) => token + 1);
 
@@ -512,17 +520,7 @@ export function Stock() {
                       <Button
                         variant="secondary"
                         className="min-h-9 w-full text-sm sm:w-auto"
-                        onClick={() =>
-                          setChecking({
-                            id: group.id,
-                            title: group.title,
-                            variants: group.variants.map((v) => ({
-                              variant_id: v.variant_id,
-                              label: variantLabel(v) || v.sku,
-                              left: v.quantity,
-                            })),
-                          })
-                        }
+                        onClick={() => setChecking([toCheck(group)])}
                       >
                         {t('productCheck.open')}
                       </Button>
@@ -608,6 +606,15 @@ export function Stock() {
               >
                 {t('stockOut.title')}
               </Button>
+              {maySeeOrders ? (
+                <Button
+                  variant="secondary"
+                  className="min-h-9 px-3 text-xs"
+                  onClick={() => setChecking(groups.filter((group) => group.variants.some((v) => selected.has(v.variant_id))).map(toCheck))}
+                >
+                  {t('productCheck.openSelected')}
+                </Button>
+              ) : null}
               <Button
                 variant="ghost"
                 className="min-h-9 px-3 text-xs text-white hover:bg-white/10"
@@ -645,14 +652,7 @@ export function Stock() {
         />
       ) : null}
 
-      {checking ? (
-        <ProductCheckDialog
-          productId={checking.id}
-          title={checking.title}
-          variants={checking.variants}
-          onClose={() => setChecking(null)}
-        />
-      ) : null}
+      {checking ? <ProductCheckDialog products={checking} onClose={() => setChecking(null)} /> : null}
 
       {takingOut ? (
         <StockOutDialog

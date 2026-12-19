@@ -1979,6 +1979,10 @@
     "removeConfirm": "Remove the gift"
   },
   "productCheck": {
+    "titleSeveral": "{{count}} products: sales & defects",
+    "allBySize": "All of them, by size",
+    "summary": "{{sold}} sold · {{money}} · {{left}} left",
+    "openSelected": "Sales & defects",
     "open": "Sales & defects",
     "title": "{{name}}: sales & defects",
     "preset": {

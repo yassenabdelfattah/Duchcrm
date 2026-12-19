@@ -1979,6 +1979,10 @@
     "removeConfirm": "شيل الهدية"
   },
   "productCheck": {
+    "titleSeveral": "{{count}} منتجات: المبيعات والعيوب",
+    "allBySize": "كلهم مع بعض، بالمقاس",
+    "summary": "اتباع {{sold}} · {{money}} · فاضل {{left}}",
+    "openSelected": "المبيعات والعيوب",
     "open": "المبيعات والعيوب",
     "title": "{{name}}: المبيعات والعيوب",
     "preset": {
