@@ -1979,6 +1979,14 @@
     "removeConfirm": "Remove the gift"
   },
   "productCheck": {
+    "swipe": "Swipe the table sideways to see right now.",
+    "total": "Total",
+    "payLater": "Paying later",
+    "road": "On the way",
+    "toShip": "To ship",
+    "inStock": "In stock",
+    "rightNow": "Right now",
+    "inPeriod": "In the dates",
     "titleSeveral": "{{count}} products: sales & defects",
     "allBySize": "All of them, by size",
     "summary": "{{sold}} sold · {{money}} · {{left}} left",
@@ -2003,7 +2011,7 @@
     "defects": "Defects",
     "defectsShort": "Defect",
     "size": "Size",
-    "howSold": "Sold = ordered in the period minus what came back from those orders. Orders still with the courier count as sold until they come back. Money is what customers pay for the pieces kept, after discounts. Left is today's stock.",
+    "howSold": "In the dates: sold = ordered in those dates minus what came back from those orders; money is what customers pay for the pieces kept, after discounts. Right now is today, whatever the dates: in stock is valued at the selling price; to ship = ordered and still here; on the way = with the courier or our driver; paying later = delivered, the money not with us yet.",
     "whyBack": "Why they came back",
     "defectList": "Pieces with a defect",
     "noDefects": "No defects recorded in this period.",

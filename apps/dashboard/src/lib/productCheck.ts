@@ -46,19 +46,74 @@ export interface CheckDamagedOut {
 
 export interface CheckVariant {
   variant_id: string;
+  sku: string;
   label: string;
   left: number;
+  /** Its selling price, to value what is on the shelf. */
+  price: number;
 }
 
-export interface SizeLine {
-  variant_id: string;
-  label: string;
+/**
+ * An order not finished yet, as v_order_list gives it: its lines carry how
+ * many came back or are on their way back; the rest is where the order is.
+ */
+export interface CheckOpenOrder {
+  stage: string;
+  payment_status: string;
+  items: { sku: string; quantity: number; total_egp: number; returned?: number; coming_back?: number }[] | null;
+}
+
+/** Every figure a size has; all of them add up across sizes and products. */
+export interface Figures {
   ordered: number;
   returned: number;
   sold: number;
   money: number;
-  left: number;
   defects: number;
+  /** Right now, whatever the dates: on the shelf ... */
+  left: number;
+  leftValue: number;
+  /** ... ordered and still here, not handed to the courier yet ... */
+  toShip: number;
+  toShipValue: number;
+  /** ... with the courier or our driver ... */
+  road: number;
+  roadValue: number;
+  /** ... and delivered, the money not with us yet. */
+  payLater: number;
+  payLaterValue: number;
+}
+
+export interface SizeLine extends Figures {
+  variant_id: string;
+  label: string;
+}
+
+export const NO_FIGURES: Figures = {
+  ordered: 0,
+  returned: 0,
+  sold: 0,
+  money: 0,
+  defects: 0,
+  left: 0,
+  leftValue: 0,
+  toShip: 0,
+  toShipValue: 0,
+  road: 0,
+  roadValue: 0,
+  payLater: 0,
+  payLaterValue: 0,
+};
+
+const MONEY_KEYS = new Set<keyof Figures>(['money', 'leftValue', 'toShipValue', 'roadValue', 'payLaterValue']);
+
+export function addFigures<T extends Figures>(sum: T, row: Figures): T {
+  const next = { ...sum };
+  for (const key of Object.keys(NO_FIGURES) as (keyof Figures)[]) {
+    const value = sum[key] + row[key];
+    next[key] = MONEY_KEYS.has(key) ? round(value) : value;
+  }
+  return next;
 }
 
 export type DefectKind = 'customer' | 'arrived_damaged' | 'from_stock';
@@ -77,7 +132,7 @@ export interface Defect {
 
 export interface ProductCheck {
   sizes: SizeLine[];
-  totals: Omit<SizeLine, 'variant_id' | 'label'>;
+  totals: Figures;
   /** Why pieces came back, most first. */
   reasons: { reason: string; quantity: number }[];
   defects: Defect[];
@@ -96,6 +151,8 @@ export function productCheck(input: {
   returns: CheckReturn[];
   conditions: CheckReturnCondition[];
   damagedOut: CheckDamagedOut[];
+  /** Orders not finished yet, for what is on its way or not paid for. */
+  openOrders?: CheckOpenOrder[];
   from: string;
   to: string;
 }): ProductCheck {
@@ -104,10 +161,34 @@ export function productCheck(input: {
   const lines = new Map<string, SizeLine>(
     variants.map((v) => [
       v.variant_id,
-      { variant_id: v.variant_id, label: v.label, ordered: 0, returned: 0, sold: 0, money: 0, left: v.left, defects: 0 },
+      { ...NO_FIGURES, variant_id: v.variant_id, label: v.label, left: v.left, leftValue: round(v.left * Number(v.price)) },
     ]),
   );
   const line = (id: string | null) => (id ? lines.get(id) : undefined);
+
+  // Where the pieces of unfinished orders are right now.
+  const bySku = new Map(variants.map((v) => [v.sku, v.variant_id]));
+  for (const order of input.openOrders ?? []) {
+    const paid = order.payment_status === 'paid';
+    for (const item of order.items ?? []) {
+      const row = line(bySku.get(item.sku) ?? null);
+      const quantity = Number(item.quantity);
+      if (!row || quantity <= 0) continue;
+      const kept = quantity - Math.min(quantity, Number(item.returned ?? 0) + Number(item.coming_back ?? 0));
+      if (kept <= 0) continue;
+      const value = (Number(item.total_egp) * kept) / quantity;
+      if (order.stage === 'to_ship') {
+        row.toShip += kept;
+        row.toShipValue = round(row.toShipValue + value);
+      } else if (order.stage === 'on_the_road') {
+        row.road += kept;
+        row.roadValue = round(row.roadValue + value);
+      } else if (order.stage === 'delivered' && !paid) {
+        row.payLater += kept;
+        row.payLaterValue = round(row.payLaterValue + value);
+      }
+    }
+  }
 
   for (const sale of sales) {
     const row = line(sale.variant_id);
@@ -168,17 +249,7 @@ export function productCheck(input: {
   }
 
   const sizes = [...lines.values()].map((row) => ({ ...row, sold: row.ordered - row.returned, money: round(row.money) }));
-  const totals = sizes.reduce(
-    (sum, row) => ({
-      ordered: sum.ordered + row.ordered,
-      returned: sum.returned + row.returned,
-      sold: sum.sold + row.sold,
-      money: round(sum.money + row.money),
-      left: sum.left + row.left,
-      defects: sum.defects + row.defects,
-    }),
-    { ordered: 0, returned: 0, sold: 0, money: 0, left: 0, defects: 0 },
-  );
+  const totals = sizes.reduce<Figures>((sum, row) => addFigures(sum, row), { ...NO_FIGURES });
 
   return {
     sizes,
@@ -189,9 +260,9 @@ export function productCheck(input: {
 }
 
 export interface CombinedCheck {
-  totals: ProductCheck['totals'];
+  totals: Figures;
   /** One size across every product, so L of all colours reads as one line. */
-  bySize: Omit<SizeLine, 'variant_id'>[];
+  bySize: (Figures & { label: string })[];
   reasons: ProductCheck['reasons'];
   /** Every defect, with the product it is on. */
   defects: (Defect & { product: string })[];
@@ -199,26 +270,14 @@ export interface CombinedCheck {
 
 /** Several products at once (black, grey and brown together, 2026-12-19). */
 export function combineChecks(checks: { title: string; check: ProductCheck }[]): CombinedCheck {
-  const zero = { ordered: 0, returned: 0, sold: 0, money: 0, left: 0, defects: 0 };
-  const add = <T extends typeof zero>(sum: T, row: typeof zero): T => ({
-    ...sum,
-    ordered: sum.ordered + row.ordered,
-    returned: sum.returned + row.returned,
-    sold: sum.sold + row.sold,
-    money: round(sum.money + row.money),
-    left: sum.left + row.left,
-    defects: sum.defects + row.defects,
-  });
-
-  let totals = { ...zero };
-  const sizes = new Map<string, Omit<SizeLine, 'variant_id'>>();
+  let totals: Figures = { ...NO_FIGURES };
+  const sizes = new Map<string, Figures & { label: string }>();
   const reasons = new Map<string, number>();
   const defects: CombinedCheck['defects'] = [];
   for (const { title, check } of checks) {
-    totals = add(totals, check.totals);
+    totals = addFigures(totals, check.totals);
     for (const row of check.sizes) {
-      const key = row.label;
-      sizes.set(key, add(sizes.get(key) ?? { label: key, ...zero }, row));
+      sizes.set(row.label, addFigures(sizes.get(row.label) ?? { ...NO_FIGURES, label: row.label }, row));
     }
     for (const row of check.reasons) reasons.set(row.reason, (reasons.get(row.reason) ?? 0) + row.quantity);
     for (const defect of check.defects) defects.push({ ...defect, product: title });

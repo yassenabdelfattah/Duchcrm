@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { productCheck } from '../apps/dashboard/src/lib/productCheck';
+import { NO_FIGURES, productCheck } from '../apps/dashboard/src/lib/productCheck';
 
 const variants = [
-  { variant_id: 'L', label: 'L', left: 4 },
-  { variant_id: 'XL', label: 'XL', left: 0 },
+  { variant_id: 'L', sku: 'P-L', label: 'L', left: 4, price: 1500 },
+  { variant_id: 'XL', sku: 'P-XL', label: 'XL', left: 0, price: 1500 },
 ];
 
 const sale = (order: string, variant: string, quantity = 1, net = 1500) => ({
@@ -30,10 +30,10 @@ describe('productCheck', () => {
       to: '',
     });
     expect(check.sizes).toEqual([
-      { variant_id: 'L', label: 'L', ordered: 2, returned: 1, sold: 1, money: 1500, left: 4, defects: 0 },
-      { variant_id: 'XL', label: 'XL', ordered: 2, returned: 0, sold: 2, money: 2800, left: 0, defects: 0 },
+      { ...NO_FIGURES, variant_id: 'L', label: 'L', ordered: 2, returned: 1, sold: 1, money: 1500, left: 4, leftValue: 6000 },
+      { ...NO_FIGURES, variant_id: 'XL', label: 'XL', ordered: 2, returned: 0, sold: 2, money: 2800 },
     ]);
-    expect(check.totals).toEqual({ ordered: 4, returned: 1, sold: 3, money: 4300, left: 4, defects: 0 });
+    expect(check.totals).toEqual({ ...NO_FIGURES, ordered: 4, returned: 1, sold: 3, money: 4300, left: 4, leftValue: 6000 });
     expect(check.reasons).toEqual([{ reason: 'wrong_size', quantity: 1 }]);
   });
 
@@ -68,7 +68,7 @@ describe('combineChecks', () => {
     const { combineChecks } = await import('../apps/dashboard/src/lib/productCheck');
     const one = (left: number, defects = 0) =>
       productCheck({
-        variants: [{ variant_id: 'L', label: 'L', left }],
+        variants: [{ variant_id: 'L', sku: 'P-L', label: 'L', left, price: 1500 }],
         sales: [sale('1', 'L')],
         returns: [],
         conditions: [],
@@ -80,8 +80,41 @@ describe('combineChecks', () => {
       { title: 'Black', check: one(2) },
       { title: 'Grey', check: one(0, 3) },
     ]);
-    expect(combined.totals).toEqual({ ordered: 2, returned: 0, sold: 2, money: 3000, left: 2, defects: 3 });
-    expect(combined.bySize).toEqual([{ label: 'L', ordered: 2, returned: 0, sold: 2, money: 3000, left: 2, defects: 3 }]);
+    expect(combined.totals).toEqual({ ...NO_FIGURES, ordered: 2, sold: 2, money: 3000, left: 2, leftValue: 3000, defects: 3 });
+    expect(combined.bySize).toEqual([{ ...NO_FIGURES, label: 'L', ordered: 2, sold: 2, money: 3000, left: 2, leftValue: 3000, defects: 3 }]);
     expect(combined.defects.map((d) => [d.product, d.quantity])).toEqual([['Grey', 3]]);
+  });
+});
+
+describe('right now', () => {
+  it('splits unfinished orders into to ship, on the way and delivered not paid, with their value', () => {
+    const check = productCheck({
+      variants,
+      sales: [],
+      returns: [],
+      conditions: [],
+      damagedOut: [],
+      openOrders: [
+        { stage: 'to_ship', payment_status: 'pending', items: [{ sku: 'P-L', quantity: 1, total_egp: 1500 }] },
+        { stage: 'on_the_road', payment_status: 'pending', items: [{ sku: 'P-L', quantity: 2, total_egp: 2800 }, { sku: 'OTHER', quantity: 1, total_egp: 900 }] },
+        // Two delivered, one of them refused and on its way back.
+        { stage: 'delivered', payment_status: 'pending', items: [{ sku: 'P-XL', quantity: 2, total_egp: 3000, coming_back: 1 }] },
+        // Delivered and paid: nothing waiting.
+        { stage: 'delivered', payment_status: 'paid', items: [{ sku: 'P-XL', quantity: 1, total_egp: 1500 }] },
+      ],
+      from: '',
+      to: '',
+    });
+    const { toShip, toShipValue, road, roadValue, payLater, payLaterValue, left, leftValue } = check.totals;
+    expect({ toShip, toShipValue, road, roadValue, payLater, payLaterValue, left, leftValue }).toEqual({
+      toShip: 1,
+      toShipValue: 1500,
+      road: 2,
+      roadValue: 2800,
+      payLater: 1,
+      payLaterValue: 1500,
+      left: 4,
+      leftValue: 6000,
+    });
   });
 });

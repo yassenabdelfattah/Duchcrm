@@ -233,11 +233,14 @@ export function Modal({
   title,
   onClose,
   children,
+  wide = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Room for a wide table on a computer; a phone is full width either way. */
+  wide?: boolean;
 }) {
   // Escape closes, same as the ✕. The backdrop deliberately does not: a
   // stray tap must not throw away a half-filled check-in form.
@@ -264,7 +267,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="animate-rise-in flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-2xl bg-white shadow-xl sm:max-h-[85dvh] sm:rounded-2xl"
+        className={cx(wide ? 'max-w-4xl' : 'max-w-md', 'animate-rise-in flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:max-h-[85dvh] sm:rounded-2xl')}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-duch-line p-5 pb-3">
           <h2 className="text-base font-bold">{title}</h2>

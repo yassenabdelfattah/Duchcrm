@@ -85,7 +85,13 @@ function toCheck(group: ProductGroup): CheckProduct {
   return {
     id: group.id,
     title: group.title,
-    variants: group.variants.map((v) => ({ variant_id: v.variant_id, label: variantLabel(v) || v.sku, left: v.quantity })),
+    variants: group.variants.map((v) => ({
+      variant_id: v.variant_id,
+      sku: v.sku,
+      label: variantLabel(v) || v.sku,
+      left: v.quantity,
+      price: Number(v.price_egp),
+    })),
   };
 }
 

@@ -7,12 +7,13 @@ import {
   combineChecks,
   productCheck,
   type CheckDamagedOut,
+  type CheckOpenOrder,
   type CheckReturn,
   type CheckReturnCondition,
   type CheckSale,
   type CheckVariant,
   type DefectKind,
-  type SizeLine,
+  type Figures,
 } from '../lib/productCheck';
 import { useLocale } from '../i18n';
 import { Badge, ErrorNote, Field, Input, ListSkeleton, Modal, cx } from './ui';
@@ -47,6 +48,7 @@ interface Loaded {
   returns: CheckReturn[];
   conditions: CheckReturnCondition[];
   damagedOut: CheckDamagedOut[];
+  openOrders: CheckOpenOrder[];
 }
 
 type Preset = 'all' | '30' | '90' | 'custom';
@@ -69,7 +71,7 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
     const ids = products.flatMap((product) => product.variants.map((v) => v.variant_id));
 
     async function load() {
-      const [sales, returns, damaged] = await Promise.all([
+      const [sales, returns, damaged, openOrders] = await Promise.all([
         fetchAll<CheckSale>((a, b) => {
           let query = supabase
             .from('v_report_lines')
@@ -94,6 +96,16 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
               .in('variant_id', ids)
               .eq('stock_outs.reason', 'damaged')
           : Promise.resolve({ data: [], error: null }),
+        // Every order not finished yet: where its pieces are right now.
+        fetchAll<CheckOpenOrder>((a, b) =>
+          supabase
+            .from('v_order_list')
+            .select('stage, payment_status, items')
+            .eq('is_closed', false)
+            .neq('stage', 'cancelled')
+            .order('id')
+            .range(a, b),
+        ),
       ]);
       if (damaged.error) throw damaged.error;
 
@@ -124,7 +136,7 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
           note: out?.note ?? null,
         };
       });
-      return { sales, returns, conditions, damagedOut };
+      return { sales, returns, conditions, damagedOut, openOrders };
     }
 
     load()
@@ -153,6 +165,7 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
           returns: data.returns.filter((row) => has(row.variant_id)),
           conditions: data.conditions,
           damagedOut: data.damagedOut.filter((row) => has(row.variant_id)),
+          openOrders: data.openOrders,
           from,
           to,
         }),
@@ -177,6 +190,7 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
   return (
     <Modal
       open
+      wide
       title={several ? t('productCheck.titleSeveral', { count: products.length }) : t('productCheck.title', { name: products[0]?.title ?? '' })}
       onClose={onClose}
     >
@@ -226,36 +240,41 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
           error ? null : <ListSkeleton label={t('app.loading')} />
         ) : (
           <>
-            {/* The headline figures. */}
-            <div className="grid grid-cols-2 gap-2">
-              <Figure label={t('productCheck.sold')} value={String(check.totals.sold)} hint={t('productCheck.ordered', { count: check.totals.ordered })} />
-              <Figure label={t('productCheck.money')} value={money(check.totals.money)} />
-              <Figure
-                label={t('productCheck.returned')}
-                value={String(check.totals.returned)}
-                hint={check.totals.ordered > 0 ? `${Math.round((check.totals.returned / check.totals.ordered) * 100)}%` : undefined}
-              />
-              <Figure label={t('productCheck.left')} value={String(check.totals.left)} hint={t('productCheck.leftNow')} />
-              <Figure
-                label={t('productCheck.defects')}
-                value={String(check.totals.defects)}
-                tone={check.totals.defects > 0 ? 'bad' : undefined}
-              />
+            {/* In the period, then right now. */}
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-bold">{t('productCheck.inPeriod')}</h3>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Figure label={t('productCheck.sold')} value={String(check.totals.sold)} hint={t('productCheck.ordered', { count: check.totals.ordered })} />
+                <Figure label={t('productCheck.money')} value={money(check.totals.money)} />
+                <Figure
+                  label={t('productCheck.returned')}
+                  value={String(check.totals.returned)}
+                  hint={check.totals.ordered > 0 ? `${Math.round((check.totals.returned / check.totals.ordered) * 100)}%` : undefined}
+                />
+                <Figure label={t('productCheck.defects')} value={String(check.totals.defects)} tone={check.totals.defects > 0 ? 'bad' : undefined} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-bold">{t('productCheck.rightNow')}</h3>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Figure label={t('productCheck.inStock')} value={String(check.totals.left)} hint={money(check.totals.leftValue)} />
+                <Figure label={t('productCheck.toShip')} value={String(check.totals.toShip)} hint={money(check.totals.toShipValue)} />
+                <Figure label={t('productCheck.road')} value={String(check.totals.road)} hint={money(check.totals.roadValue)} />
+                <Figure label={t('productCheck.payLater')} value={String(check.totals.payLater)} hint={money(check.totals.payLaterValue)} />
+              </div>
             </div>
 
-            {/* Size by size: all of them together, then each on its own. */}
+            {/* Everything size by size in one table: all of them together, then each on its own. */}
             {several ? <h3 className="text-sm font-bold">{t('productCheck.allBySize')}</h3> : null}
-            <SizeTable rows={check.bySize} />
+            <p className="text-xs text-stone-500 sm:hidden">{t('productCheck.swipe')}</p>
+            <SizeTable rows={check.bySize} totals={check.totals} />
             {several && checks
               ? checks.map(({ title, check: own }) => (
                   <div key={title} className="space-y-1.5">
-                    <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold">
+                    <h3 className="text-sm font-bold">
                       <bdi>{title}</bdi>
-                      <span className="tabular text-xs font-normal text-stone-500">
-                        {t('productCheck.summary', { sold: own.totals.sold, money: money(own.totals.money), left: own.totals.left })}
-                      </span>
                     </h3>
-                    <SizeTable rows={own.sizes} />
+                    <SizeTable rows={own.sizes} totals={own.totals} />
                   </div>
                 ))
               : null}
@@ -318,37 +337,76 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
   );
 }
 
-function SizeTable({ rows }: { rows: Omit<SizeLine, 'variant_id'>[] }) {
+function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; totals: Figures }) {
   const { t, locale } = useLocale();
+  const money = (value: number) => formatEGP(value, locale);
+  const head = 'px-2 py-2 text-end font-semibold';
+  const cells = (row: Figures, bold = false) => (
+    <>
+      <td className="px-2 py-2 text-end font-bold">{row.sold}</td>
+      <td className="px-2 py-2 text-end text-stone-600">{row.returned}</td>
+      <td className="whitespace-nowrap px-2 py-2 text-end">{money(row.money)}</td>
+      <td className={cx('px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>{row.defects}</td>
+      <Now count={row.left} value={money(row.leftValue)} warn={row.left === 0} bold={bold} first />
+      <Now count={row.toShip} value={money(row.toShipValue)} bold={bold} />
+      <Now count={row.road} value={money(row.roadValue)} bold={bold} />
+      <Now count={row.payLater} value={money(row.payLaterValue)} bold={bold} />
+    </>
+  );
   return (
     <div className="overflow-x-auto rounded-lg border border-duch-line">
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[46rem] text-sm">
         <thead className="bg-stone-50 text-xs text-stone-500">
           <tr>
-            <th className="px-2 py-2 text-start font-semibold">{t('productCheck.size')}</th>
-            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.sold')}</th>
-            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.returnedShort')}</th>
-            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.money')}</th>
-            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.left')}</th>
-            <th className="px-2 py-2 text-end font-semibold">{t('productCheck.defectsShort')}</th>
+            <th rowSpan={2} className="sticky start-0 bg-stone-50 px-2 py-2 text-start font-semibold">
+              {t('productCheck.size')}
+            </th>
+            <th colSpan={4} className="border-b border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
+              {t('productCheck.inPeriod')}
+            </th>
+            <th colSpan={4} className="border-b border-s border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
+              {t('productCheck.rightNow')}
+            </th>
+          </tr>
+          <tr>
+            <th className={head}>{t('productCheck.sold')}</th>
+            <th className={head}>{t('productCheck.returnedShort')}</th>
+            <th className={head}>{t('productCheck.money')}</th>
+            <th className={head}>{t('productCheck.defectsShort')}</th>
+            <th className={cx(head, 'border-s border-duch-line')}>{t('productCheck.inStock')}</th>
+            <th className={head}>{t('productCheck.toShip')}</th>
+            <th className={head}>{t('productCheck.road')}</th>
+            <th className={head}>{t('productCheck.payLater')}</th>
           </tr>
         </thead>
         <tbody className="tabular divide-y divide-duch-line">
           {rows.map((row) => (
             <tr key={row.label}>
-              <td className="px-2 py-2 font-bold">
+              <td className="sticky start-0 bg-white px-2 py-2 font-bold">
                 <bdi>{row.label || '—'}</bdi>
               </td>
-              <td className="px-2 py-2 text-end font-bold">{row.sold}</td>
-              <td className="px-2 py-2 text-end text-stone-600">{row.returned}</td>
-              <td className="whitespace-nowrap px-2 py-2 text-end">{formatEGP(row.money, locale)}</td>
-              <td className={cx('px-2 py-2 text-end font-bold', row.left === 0 && 'text-red-700')}>{row.left}</td>
-              <td className={cx('px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>{row.defects}</td>
+              {cells(row)}
             </tr>
           ))}
         </tbody>
+        <tfoot className="tabular border-t-2 border-duch-line bg-stone-50">
+          <tr>
+            <td className="sticky start-0 bg-stone-50 px-2 py-2 font-extrabold">{t('productCheck.total')}</td>
+            {cells(totals, true)}
+          </tr>
+        </tfoot>
       </table>
     </div>
+  );
+}
+
+/** A count right now, with what it is worth under it. */
+function Now({ count, value, warn, bold, first }: { count: number; value: string; warn?: boolean; bold?: boolean; first?: boolean }) {
+  return (
+    <td className={cx('px-2 py-1.5 text-end', first && 'border-s border-duch-line')}>
+      <span className={cx('block', bold || count > 0 ? 'font-bold' : 'text-stone-400', warn && 'text-red-700')}>{count}</span>
+      {count > 0 ? <span className="block whitespace-nowrap text-[11px] text-stone-500">{value}</span> : null}
+    </td>
   );
 }
 
