@@ -11,6 +11,8 @@ import { StockOutDialog, StockOutList, type PickRow } from '../components/StockO
 import { PiecesOut } from '../components/PiecesOut';
 import { StockBalance } from '../components/StockBalance';
 import { ScanButton } from '../components/ScanButton';
+import { ProductCheckDialog } from '../components/ProductCheck';
+import type { CheckVariant } from '../lib/productCheck';
 import {
   Badge,
   Button,
@@ -121,6 +123,7 @@ export function Stock() {
   const [bulk, setBulk] = useState<BulkMode | null>(null);
   const [takingOut, setTakingOut] = useState<PickRow[] | null>(null);
   const [importing, setImporting] = useState(false);
+  const [checking, setChecking] = useState<{ id: string; title: string; variants: CheckVariant[] } | null>(null);
 
   const reload = () => setReloadToken((token) => token + 1);
 
@@ -505,6 +508,26 @@ export function Stock() {
                       })}
                     </div>
 
+                    {isOpen && maySeeOrders ? (
+                      <Button
+                        variant="secondary"
+                        className="min-h-9 w-full text-sm sm:w-auto"
+                        onClick={() =>
+                          setChecking({
+                            id: group.id,
+                            title: group.title,
+                            variants: group.variants.map((v) => ({
+                              variant_id: v.variant_id,
+                              label: variantLabel(v) || v.sku,
+                              left: v.quantity,
+                            })),
+                          })
+                        }
+                      >
+                        {t('productCheck.open')}
+                      </Button>
+                    ) : null}
+
                     {isOpen ? (
                       <div className="overflow-x-auto rounded-lg border border-duch-line">
                         <table className="w-full min-w-[34rem] text-sm">
@@ -619,6 +642,15 @@ export function Stock() {
             toast(t('inventory.saved', { count: changed }));
             reload();
           }}
+        />
+      ) : null}
+
+      {checking ? (
+        <ProductCheckDialog
+          productId={checking.id}
+          title={checking.title}
+          variants={checking.variants}
+          onClose={() => setChecking(null)}
         />
       ) : null}
 
