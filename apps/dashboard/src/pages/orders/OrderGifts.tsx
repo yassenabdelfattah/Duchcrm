@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Gift, Pencil, X } from 'lucide-react';
+import { Gift, Pencil, Truck, X } from 'lucide-react';
 import { formatEGP } from '@duch/shared';
 import { supabase } from '../../lib/supabase';
 import { arabicError } from '../../lib/errors';
@@ -21,10 +21,17 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
   const [naming, setNaming] = useState<OfferGift | null>(null);
   const [removing, setRemoving] = useState<OfferGift | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The delivery fee a free-shipping discount waived, and the discount's title.
+  const [freeShipping, setFreeShipping] = useState<{ amount: number; title: string | null } | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('v_offer_gifts').select('*').eq('order_id', row.id);
+    const [{ data }, { data: order }] = await Promise.all([
+      supabase.from('v_offer_gifts').select('*').eq('order_id', row.id),
+      supabase.from('orders').select('shipping_discount_egp, shipping_discount_title').eq('id', row.id).maybeSingle(),
+    ]);
     setGifts((data ?? []) as OfferGift[]);
+    const waived = Number(order?.shipping_discount_egp ?? 0);
+    setFreeShipping(waived > 0 ? { amount: waived, title: (order?.shipping_discount_title as string | null) ?? null } : null);
   }, [row.id]);
 
   useEffect(() => {
@@ -44,10 +51,20 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
   }
 
   if (!gifts) return null;
-  if (gifts.length === 0 && !mayEdit) return null;
+  if (gifts.length === 0 && !freeShipping && !mayEdit) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {freeShipping ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-800">
+          <Truck className="size-3.5" aria-hidden="true" />
+          <bdi>
+            {t('offers.freeShippingTag')}
+            {freeShipping.title ? ` · ${freeShipping.title}` : ''}
+          </bdi>
+          <span className="tabular">{t('offers.waived', { amount: formatEGP(freeShipping.amount, locale) })}</span>
+        </span>
+      ) : null}
       {gifts.map((gift) => {
         const back = gift.state === 'cancelled' || gift.state === 'returned';
         return (
@@ -162,6 +179,7 @@ function AddGiftDialog({
       .from('offers')
       .select('id, name')
       .eq('is_active', true)
+      .eq('kind', 'gift')
       .order('starts_on', { ascending: false })
       .then(({ data }) => {
         if (cancelled) return;

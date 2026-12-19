@@ -20,6 +20,28 @@ export interface OfferBudget {
   gifts: number;
   gifts_back: number;
   top_gift_egp: number;
+  /** gift: pieces given free. free_shipping: delivery fees waived, one per order. */
+  kind: 'gift' | 'free_shipping';
+  /** Free shipping: what the courier charged for those parcels, on statements so far. */
+  courier_fees_egp: number;
+}
+
+/** An order a free-shipping offer covered (v_offer_shipping). */
+export interface OfferShippingOrder {
+  offer_id: string;
+  offer_name: string;
+  order_id: string;
+  order_number: string;
+  ordered_on: string;
+  customer_name: string | null;
+  goods_egp: number;
+  waived_egp: number;
+  discount_title: string | null;
+  /** Null until the parcel is on a courier statement. */
+  courier_fee_egp: number | null;
+  fulfillment_status: string;
+  payment_status: string;
+  state: GiftState;
 }
 
 export type GiftState = 'pending' | 'paid' | 'cancelled' | 'returned';
@@ -49,11 +71,13 @@ export const counts = (gift: Pick<OfferGift, 'state'>) => gift.state === 'pendin
  * Whether an offer that is on needs switching off in Shopify:
  *   full  what is left cannot pay for another gift as dear as the dearest given;
  *   near  the share of the budget it warns at has been used;
- *   null  neither, or it is off already.
+ *   null  neither, it is off already, or it has no budget.
  */
 export function offerWarning(offer: OfferBudget): 'full' | 'near' | null {
   if (!offer.is_active) return null;
   const budget = Number(offer.budget_egp);
+  // No budget set (free shipping often has none): nothing to run out of.
+  if (budget <= 0) return null;
   const used = Number(offer.used_egp);
   const left = Number(offer.left_egp);
   const top = Number(offer.top_gift_egp);

@@ -4,7 +4,7 @@ import { useGetIdentity } from '@refinedev/core';
 import { can, cairoDate, formatDate, formatEGP } from '@duch/shared';
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
-import { offerWarning, type GiftState, type OfferBudget, type OfferGift } from '../lib/offers';
+import { offerWarning, type GiftState, type OfferBudget, type OfferGift, type OfferShippingOrder } from '../lib/offers';
 import type { StaffIdentity } from '../providers/authProvider';
 import { useLocale } from '../i18n';
 import {
@@ -18,6 +18,7 @@ import {
   Input,
   ListSkeleton,
   Modal,
+  Select,
   StatusPill,
   cx,
   toast,
@@ -27,7 +28,9 @@ import {
 /**
  * Offers and what they have given away, against their budgets (the owner,
  * 2026-12-16). A website order's gift is read from its discount in Shopify;
- * any other is added on the order. Switching an offer off here stops the
+ * any other is added on the order. A free-shipping offer (2026-12-19) counts
+ * the delivery fees it waived, order by order, and what the courier charged
+ * us for those parcels. Switching an offer off here stops the
  * warnings only: the discount itself is switched off in Shopify.
  */
 
@@ -40,23 +43,26 @@ export function Offers() {
 
   const [offers, setOffers] = useState<OfferBudget[] | null>(null);
   const [gifts, setGifts] = useState<OfferGift[]>([]);
+  const [shipped, setShipped] = useState<OfferShippingOrder[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<OfferBudget | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [budgets, given] = await Promise.all([
+    const [budgets, given, free] = await Promise.all([
       supabase.from('v_offer_budget').select('*').order('starts_on', { ascending: false }),
       supabase.from('v_offer_gifts').select('*').order('ordered_on', { ascending: false }).limit(1000),
+      supabase.from('v_offer_shipping').select('*').order('ordered_on', { ascending: false }).limit(2000),
     ]);
-    if (budgets.error || given.error) {
-      setError(arabicError((budgets.error ?? given.error)!));
+    if (budgets.error || given.error || free.error) {
+      setError(arabicError((budgets.error ?? given.error ?? free.error)!));
       setOffers([]);
       return;
     }
     const list = (budgets.data ?? []) as OfferBudget[];
     setOffers(list);
     setGifts((given.data ?? []) as OfferGift[]);
+    setShipped((free.data ?? []) as OfferShippingOrder[]);
     setOpen((current) => current ?? list.find((offer) => offer.is_active)?.offer_id ?? list[0]?.offer_id ?? null);
   }, []);
 
@@ -90,6 +96,9 @@ export function Offers() {
           const share = Number(offer.budget_egp) > 0 ? Math.min(1, Number(offer.used_egp) / Number(offer.budget_egp)) : 0;
           const own = gifts.filter((gift) => gift.offer_id === offer.offer_id);
           const isOpen = open === offer.offer_id;
+          const isShipping = offer.kind === 'free_shipping';
+          const orders = shipped.filter((order) => order.offer_id === offer.offer_id);
+          const hasBudget = Number(offer.budget_egp) > 0;
           return (
             <Card key={offer.offer_id} className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -97,6 +106,7 @@ export function Offers() {
                   <bdi>{offer.name}</bdi>
                 </h2>
                 <Badge tone={offer.is_active ? 'good' : 'neutral'}>{t(offer.is_active ? 'offers.on' : 'offers.off')}</Badge>
+                <Badge tone="neutral">{t(isShipping ? 'offers.kindShipping' : 'offers.kindGift')}</Badge>
                 {level ? (
                   <Badge tone={level === 'full' ? 'bad' : 'warn'}>{t(level === 'full' ? 'offers.full' : 'offers.near')}</Badge>
                 ) : null}
@@ -123,6 +133,12 @@ export function Offers() {
               </p>
 
               {/* How much of the budget is gone. */}
+              {!hasBudget ? (
+                <p className="tabular text-sm">
+                  <span className="font-extrabold">{money(offer.used_egp)}</span>{' '}
+                  <span className="text-stone-500">{t(isShipping ? 'offers.waivedNoBudget' : 'offers.usedNoBudget')}</span>
+                </p>
+              ) : (
               <div className="space-y-1">
                 <div className="h-3 overflow-hidden rounded-full bg-stone-100">
                   <div
@@ -140,13 +156,24 @@ export function Offers() {
                   </span>
                 </p>
               </div>
+              )}
 
-              <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-                <Figure label={t('offers.gifts')} value={String(offer.gifts)} />
-                <Figure label={t('offers.pending')} value={money(offer.pending_egp)} />
-                <Figure label={t('offers.paid')} value={money(offer.paid_egp)} />
-                <Figure label={t('offers.cameBack')} value={String(offer.gifts_back)} />
-              </dl>
+              {isShipping ? (
+                <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                  <Figure label={t('offers.ordersFree')} value={String(offer.gifts)} />
+                  <Figure label={t('offers.feesWaived')} value={money(offer.used_egp)} />
+                  <Figure label={t('offers.courierFees')} value={money(offer.courier_fees_egp)} />
+                  <Figure label={t('offers.ordersBack')} value={String(offer.gifts_back)} />
+                </dl>
+              ) : (
+                <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                  <Figure label={t('offers.gifts')} value={String(offer.gifts)} />
+                  <Figure label={t('offers.pending')} value={money(offer.pending_egp)} />
+                  <Figure label={t('offers.paid')} value={money(offer.paid_egp)} />
+                  <Figure label={t('offers.cameBack')} value={String(offer.gifts_back)} />
+                </dl>
+              )}
+              {isShipping ? <p className="text-xs text-stone-500">{t('offers.courierFeesHelp')}</p> : null}
 
               {level ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{t('offers.turnOffInShopify')}</p> : null}
 
@@ -155,10 +182,50 @@ export function Offers() {
                 onClick={() => setOpen(isOpen ? null : offer.offer_id)}
                 className="text-xs font-semibold text-duch-accent hover:underline"
               >
-                {isOpen ? t('offers.hideGifts') : t('offers.showGifts', { count: own.length })}
+                {isOpen
+                  ? t(isShipping ? 'offers.hideOrders' : 'offers.hideGifts')
+                  : t(isShipping ? 'offers.showOrders' : 'offers.showGifts', { count: isShipping ? orders.length : own.length })}
               </button>
 
-              {isOpen ? (
+              {isOpen && isShipping ? (
+                orders.length === 0 ? (
+                  <p className="text-sm text-stone-500">{t('offers.noOrders')}</p>
+                ) : (
+                  <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
+                    {orders.map((order) => (
+                      <li key={order.order_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                        <Link
+                          to={`/orders?q=${encodeURIComponent(order.order_number)}`}
+                          className="font-semibold underline decoration-stone-300 underline-offset-2"
+                        >
+                          <Code>{order.order_number}</Code>
+                        </Link>
+                        <span className="min-w-[12rem] flex-1">
+                          <bdi className="block">{order.customer_name ?? '—'}</bdi>
+                          <span className="block text-xs text-stone-500">
+                            {[
+                              formatDate(order.ordered_on, locale),
+                              t('offers.goods', { amount: money(order.goods_egp) }),
+                              order.courier_fee_egp !== null
+                                ? t('offers.courierCharged', { amount: money(order.courier_fee_egp) })
+                                : t('offers.noStatementYet'),
+                            ].join(' · ')}
+                          </span>
+                        </span>
+                        <StatusPill tone={GIFT_TONE[order.state]}>{t(`offers.state.${order.state}`)}</StatusPill>
+                        <span
+                          className={cx(
+                            'tabular w-24 text-end font-bold',
+                            (order.state === 'cancelled' || order.state === 'returned') && 'text-stone-400 line-through',
+                          )}
+                        >
+                          {money(order.waived_egp)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : isOpen ? (
                 own.length === 0 ? (
                   <p className="text-sm text-stone-500">{t('offers.noGifts')}</p>
                 ) : (
@@ -171,7 +238,7 @@ export function Offers() {
                         >
                           <Code>{gift.order_number}</Code>
                         </Link>
-                        <span className="min-w-0 flex-1">
+                        <span className="min-w-[12rem] flex-1">
                           <bdi className="block">{gift.gift_title ?? t('offers.giftUnnamed')}</bdi>
                           <span className="block text-xs text-stone-500">
                             {[formatDate(gift.ordered_on, locale), gift.customer_name, t(gift.source === 'shopify' ? 'offers.fromShopify' : 'offers.byHand')]
@@ -226,6 +293,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 function OfferDialog({ offer, onClose, onSaved }: { offer: OfferBudget | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useLocale();
   const [name, setName] = useState(offer?.name ?? '');
+  const [kind, setKind] = useState<OfferBudget['kind']>(offer?.kind ?? 'gift');
   const [title, setTitle] = useState(offer?.shopify_discount_title ?? '');
   const [budget, setBudget] = useState(offer ? String(Number(offer.budget_egp)) : '');
   const [startsOn, setStartsOn] = useState(offer?.starts_on ?? cairoDate());
@@ -257,6 +325,7 @@ function OfferDialog({ offer, onClose, onSaved }: { offer: OfferBudget | null; o
       p_ends_on: endsOn || null,
       p_is_active: active,
       p_warn_at_pct: pct,
+      p_kind: kind,
     });
     setBusy(false);
     if (rpcError) {
@@ -272,11 +341,22 @@ function OfferDialog({ offer, onClose, onSaved }: { offer: OfferBudget | null; o
         <Field label={t('offers.name')}>
           <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus placeholder={t('offers.namePlaceholder')} />
         </Field>
+        <Field label={t('offers.kind')} hint={t(kind === 'free_shipping' ? 'offers.kindShippingHint' : 'offers.kindGiftHint')}>
+          <Select value={kind} onChange={(event) => setKind(event.target.value as OfferBudget['kind'])}>
+            <option value="gift">{t('offers.kindGift')}</option>
+            <option value="free_shipping">{t('offers.kindShipping')}</option>
+          </Select>
+        </Field>
         <Field label={t('offers.shopifyTitle')} hint={t('offers.shopifyTitleHint')}>
-          <Input value={title} onChange={(event) => setTitle(event.target.value)} dir="ltr" placeholder="WINTER OFFER" />
+          <Input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            dir="ltr"
+            placeholder={kind === 'free_shipping' ? 'FREE SHIPPING' : 'WINTER OFFER'}
+          />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t('offers.budget')}>
+          <Field label={t('offers.budget')} hint={t('offers.budgetHint')}>
             <Input value={budget} onChange={(event) => setBudget(event.target.value)} inputMode="decimal" dir="ltr" className="tabular" />
           </Field>
           <Field label={t('offers.warnAt')}>

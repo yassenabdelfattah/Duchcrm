@@ -301,6 +301,7 @@ export function StoreSale() {
       .from('offers')
       .select('id, name')
       .eq('is_active', true)
+      .eq('kind', 'gift')
       .order('starts_on', { ascending: false })
       .then(({ data }) => {
         if (!cancelled) setOffers((data ?? []) as Array<{ id: string; name: string }>);

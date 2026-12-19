@@ -17,10 +17,18 @@ const offer = (fields: Partial<OfferBudget>): OfferBudget => ({
   gifts: 0,
   gifts_back: 0,
   top_gift_egp: 0,
+  kind: 'gift',
+  courier_fees_egp: 0,
   ...fields,
 });
 
 describe('offerWarning', () => {
+  it('never warns for an offer with no budget (free shipping with no limit)', () => {
+    expect(
+      offerWarning(offer({ kind: 'free_shipping', budget_egp: 0, used_egp: 1600, left_egp: -1600, top_gift_egp: 80 })),
+    ).toBeNull();
+  });
+
   it('says nothing while well within the budget', () => {
     expect(offerWarning(offer({ used_egp: 2800, left_egp: 7200, top_gift_egp: 700 }))).toBeNull();
   });
