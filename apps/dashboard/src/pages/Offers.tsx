@@ -30,8 +30,8 @@ import {
  * 2026-12-16). A website order's gift is read from its discount in Shopify;
  * any other is added on the order. A free-shipping offer (2026-12-19) counts
  * the delivery fees it waived, order by order, and what the courier charged
- * us for those parcels. Switching an offer off here stops the
- * warnings only: the discount itself is switched off in Shopify.
+ * us for those parcels. An offer can be paused and switched back on at
+ * any time (2026-12-19): an order placed while it is paused is not counted.
  */
 
 const GIFT_TONE: Record<GiftState, StatusTone> = { pending: 'wait', paid: 'done', cancelled: 'closed', returned: 'back' };
@@ -47,6 +47,7 @@ export function Offers() {
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<OfferBudget | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [budgets, given, free] = await Promise.all([
@@ -71,6 +72,19 @@ export function Offers() {
   }, [load]);
 
   const money = (value: number) => formatEGP(Number(value), locale);
+
+  // Pause or switch back on, straight from the card.
+  async function switchOffer(offer: OfferBudget) {
+    setSwitching(offer.offer_id);
+    const { error: rpcError } = await supabase.rpc('set_offer_active', { p_id: offer.offer_id, p_on: !offer.is_active });
+    setSwitching(null);
+    if (rpcError) {
+      setError(arabicError(rpcError));
+      return;
+    }
+    toast(t(offer.is_active ? 'offers.pausedToast' : 'offers.resumedToast', { name: offer.name }));
+    void load();
+  }
 
   if (!offers) return <ListSkeleton label={t('app.loading')} />;
 
@@ -111,9 +125,19 @@ export function Offers() {
                   <Badge tone={level === 'full' ? 'bad' : 'warn'}>{t(level === 'full' ? 'offers.full' : 'offers.near')}</Badge>
                 ) : null}
                 {mayManage ? (
-                  <Button variant="secondary" className="ms-auto min-h-9 px-3 text-xs" onClick={() => setEditing(offer)}>
-                    {t('offers.edit')}
-                  </Button>
+                  <div className="ms-auto flex gap-2">
+                    <Button
+                      variant={offer.is_active ? 'secondary' : 'primary'}
+                      className="min-h-9 px-3 text-xs"
+                      disabled={switching === offer.offer_id}
+                      onClick={() => void switchOffer(offer)}
+                    >
+                      {switching === offer.offer_id ? t('app.loading') : t(offer.is_active ? 'offers.pause' : 'offers.resume')}
+                    </Button>
+                    <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setEditing(offer)}>
+                      {t('offers.edit')}
+                    </Button>
+                  </div>
                 ) : null}
               </div>
 
