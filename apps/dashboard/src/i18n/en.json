@@ -1979,6 +1979,10 @@
     "removeConfirm": "Remove the gift"
   },
   "productCheck": {
+    "gaveUp": "Not coming back",
+    "factory": "the factory",
+    "stillAway": "{{count}} still with {{who}} · {{days}} days",
+    "atFactory": "Defective at the factory",
     "swipe": "Swipe the table sideways to see right now.",
     "total": "Total",
     "payLater": "Paying later",

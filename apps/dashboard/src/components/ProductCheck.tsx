@@ -92,7 +92,7 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
         ids.length
           ? supabase
               .from('stock_out_lines')
-              .select('variant_id, quantity, quantity_returned, stock_outs!inner(reason, note, created_at)')
+              .select('variant_id, quantity, quantity_returned, stock_outs!inner(reason, note, created_at, taken_by, closed_at)')
               .in('variant_id', ids)
               .eq('stock_outs.reason', 'damaged')
           : Promise.resolve({ data: [], error: null }),
@@ -124,8 +124,9 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
         variant_id: string;
         quantity: number;
         quantity_returned: number;
-        stock_outs: { reason: string; note: string | null; created_at: string } | { reason: string; note: string | null; created_at: string }[];
+        stock_outs: OutHead | OutHead[];
       };
+      type OutHead = { reason: string; note: string | null; created_at: string; taken_by: string | null; closed_at: string | null };
       const damagedOut = ((damaged.data ?? []) as OutRow[]).map((row) => {
         const out = Array.isArray(row.stock_outs) ? row.stock_outs[0] : row.stock_outs;
         return {
@@ -134,6 +135,8 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
           quantity_returned: row.quantity_returned,
           taken_on: cairoDate(out?.created_at ?? new Date()),
           note: out?.note ?? null,
+          taken_by: out?.taken_by ?? null,
+          open: !out?.closed_at,
         };
       });
       return { sales, returns, conditions, damagedOut, openOrders };
@@ -256,11 +259,17 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
             </div>
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold">{t('productCheck.rightNow')}</h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 <Figure label={t('productCheck.inStock')} value={String(check.totals.left)} hint={money(check.totals.leftValue)} />
                 <Figure label={t('productCheck.toShip')} value={String(check.totals.toShip)} hint={money(check.totals.toShipValue)} />
                 <Figure label={t('productCheck.road')} value={String(check.totals.road)} hint={money(check.totals.roadValue)} />
                 <Figure label={t('productCheck.payLater')} value={String(check.totals.payLater)} hint={money(check.totals.payLaterValue)} />
+                <Figure
+                  label={t('productCheck.atFactory')}
+                  value={String(check.totals.atFactory)}
+                  hint={money(check.totals.atFactoryValue)}
+                  tone={check.totals.atFactory > 0 ? 'bad' : undefined}
+                />
               </div>
             </div>
 
@@ -316,12 +325,16 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
                             {defect.order_number}
                           </Link>
                         ) : null}
-                        {defect.back !== null ? (
-                          <span>
-                            {defect.back >= defect.quantity
-                              ? t('productCheck.backAll')
-                              : t('productCheck.stillOut', { count: defect.quantity - defect.back })}
+                        {defect.stillAway > 0 ? (
+                          <span className="font-bold text-red-700">
+                            {t('productCheck.stillAway', {
+                              count: defect.stillAway,
+                              who: defect.takenBy || t('productCheck.factory'),
+                              days: Math.max(0, Math.floor((Date.now() - new Date(defect.on).getTime()) / 86_400_000)),
+                            })}
                           </span>
+                        ) : defect.back !== null ? (
+                          <span>{defect.back >= defect.quantity ? t('productCheck.backAll') : t('productCheck.gaveUp')}</span>
                         ) : null}
                         {defect.note ? <bdi>{defect.note}</bdi> : null}
                       </div>
@@ -351,11 +364,12 @@ function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; to
       <Now count={row.toShip} value={money(row.toShipValue)} bold={bold} />
       <Now count={row.road} value={money(row.roadValue)} bold={bold} />
       <Now count={row.payLater} value={money(row.payLaterValue)} bold={bold} />
+      <Now count={row.atFactory} value={money(row.atFactoryValue)} bold={bold} warn={row.atFactory > 0} />
     </>
   );
   return (
     <div className="overflow-x-auto rounded-lg border border-duch-line">
-      <table className="w-full min-w-[46rem] text-sm">
+      <table className="w-full min-w-[52rem] text-sm">
         <thead className="bg-stone-50 text-xs text-stone-500">
           <tr>
             <th rowSpan={2} className="sticky start-0 bg-stone-50 px-2 py-2 text-start font-semibold">
@@ -364,7 +378,7 @@ function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; to
             <th colSpan={4} className="border-b border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
               {t('productCheck.inPeriod')}
             </th>
-            <th colSpan={4} className="border-b border-s border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
+            <th colSpan={5} className="border-b border-s border-duch-line px-2 pt-2 text-center font-bold text-stone-700">
               {t('productCheck.rightNow')}
             </th>
           </tr>
@@ -377,6 +391,7 @@ function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; to
             <th className={head}>{t('productCheck.toShip')}</th>
             <th className={head}>{t('productCheck.road')}</th>
             <th className={head}>{t('productCheck.payLater')}</th>
+            <th className={head}>{t('productCheck.atFactory')}</th>
           </tr>
         </thead>
         <tbody className="tabular divide-y divide-duch-line">

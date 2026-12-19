@@ -42,6 +42,10 @@ export interface CheckDamagedOut {
   quantity_returned: number;
   taken_on: string;
   note: string | null;
+  /** Who has it (the factory, usually). */
+  taken_by?: string | null;
+  /** Still waiting for it: not closed, not given up on. */
+  open?: boolean;
 }
 
 export interface CheckVariant {
@@ -79,9 +83,12 @@ export interface Figures {
   /** ... with the courier or our driver ... */
   road: number;
   roadValue: number;
-  /** ... and delivered, the money not with us yet. */
+  /** ... delivered, the money not with us yet ... */
   payLater: number;
   payLaterValue: number;
+  /** ... and taken out as damaged, not back yet (at the factory). */
+  atFactory: number;
+  atFactoryValue: number;
 }
 
 export interface SizeLine extends Figures {
@@ -103,9 +110,11 @@ export const NO_FIGURES: Figures = {
   roadValue: 0,
   payLater: 0,
   payLaterValue: 0,
+  atFactory: 0,
+  atFactoryValue: 0,
 };
 
-const MONEY_KEYS = new Set<keyof Figures>(['money', 'leftValue', 'toShipValue', 'roadValue', 'payLaterValue']);
+const MONEY_KEYS = new Set<keyof Figures>(['money', 'leftValue', 'toShipValue', 'roadValue', 'payLaterValue', 'atFactoryValue']);
 
 export function addFigures<T extends Figures>(sum: T, row: Figures): T {
   const next = { ...sum };
@@ -128,6 +137,9 @@ export interface Defect {
   order_number: string | null;
   /** From stock only: how many came back fixed. */
   back: number | null;
+  /** From stock only: how many are still away (at the factory), and with whom. */
+  stillAway: number;
+  takenBy: string | null;
 }
 
 export interface ProductCheck {
@@ -227,10 +239,24 @@ export function productCheck(input: {
       note: found?.condition_note ?? null,
       order_number: back.order_number,
       back: null,
+      stillAway: 0,
+      takenBy: null,
     });
   }
+  // Damaged and not back yet, whenever it went: that is right now.
+  const price = new Map(variants.map((v) => [v.variant_id, Number(v.price)]));
   for (const out of damagedOut) {
-    if (!inRange(out.taken_on, from, to)) continue;
+    const away = out.open === false ? 0 : Math.max(out.quantity - out.quantity_returned, 0);
+    const row = line(out.variant_id);
+    if (row && away > 0) {
+      row.atFactory += away;
+      row.atFactoryValue = round(row.atFactoryValue + away * (price.get(out.variant_id) ?? 0));
+    }
+  }
+  for (const out of damagedOut) {
+    const away = out.open === false ? 0 : Math.max(out.quantity - out.quantity_returned, 0);
+    // A piece still away is listed whatever the dates.
+    if (!inRange(out.taken_on, from, to) && away === 0) continue;
     defects.push({
       kind: 'from_stock',
       on: out.taken_on,
@@ -240,12 +266,15 @@ export function productCheck(input: {
       note: out.note,
       order_number: null,
       back: out.quantity_returned,
+      stillAway: away,
+      takenBy: out.taken_by ?? null,
     });
   }
-  defects.sort((a, b) => b.on.localeCompare(a.on));
+  // Still away first, then the newest.
+  defects.sort((a, b) => Number(b.stillAway > 0) - Number(a.stillAway > 0) || b.on.localeCompare(a.on));
   for (const defect of defects) {
     const row = line(defect.variant_id);
-    if (row) row.defects += defect.quantity;
+    if (row && inRange(defect.on, from, to)) row.defects += defect.quantity;
   }
 
   const sizes = [...lines.values()].map((row) => ({ ...row, sold: row.ordered - row.returned, money: round(row.money) }));
@@ -282,7 +311,7 @@ export function combineChecks(checks: { title: string; check: ProductCheck }[]):
     for (const row of check.reasons) reasons.set(row.reason, (reasons.get(row.reason) ?? 0) + row.quantity);
     for (const defect of check.defects) defects.push({ ...defect, product: title });
   }
-  defects.sort((a, b) => b.on.localeCompare(a.on));
+  defects.sort((a, b) => Number(b.stillAway > 0) - Number(a.stillAway > 0) || b.on.localeCompare(a.on));
   return {
     totals,
     bySize: [...sizes.values()],

@@ -54,12 +54,33 @@ describe('productCheck', () => {
       from: '2026-12-01',
       to: '2026-12-31',
     });
-    expect(check.defects.map((d) => [d.kind, d.label, d.quantity, d.back])).toEqual([
+    // Still at the factory first, even from before the dates; then the newest.
+    expect(check.defects.map((d) => [d.kind, d.label, d.quantity, d.stillAway])).toEqual([
       ['from_stock', 'L', 2, 1],
-      ['arrived_damaged', 'XL', 1, null],
-      ['customer', 'L', 1, null],
+      ['from_stock', 'XL', 1, 1],
+      ['arrived_damaged', 'XL', 1, 0],
+      ['customer', 'L', 1, 0],
     ]);
+    // Counted as defects only within the dates ...
     expect(check.sizes.map((s) => s.defects)).toEqual([3, 1]);
+    // ... but what is at the factory right now is counted whatever the dates, at its selling price.
+    expect([check.totals.atFactory, check.totals.atFactoryValue]).toEqual([2, 3000]);
+  });
+
+  it('does not count a damaged piece given up on, or one back, as at the factory', () => {
+    const check = productCheck({
+      variants,
+      sales: [],
+      returns: [],
+      conditions: [],
+      damagedOut: [
+        { variant_id: 'L', quantity: 2, quantity_returned: 2, taken_on: '2026-12-07', note: null, open: false },
+        { variant_id: 'XL', quantity: 1, quantity_returned: 0, taken_on: '2026-12-07', note: null, open: false },
+      ],
+      from: '',
+      to: '',
+    });
+    expect(check.totals.atFactory).toBe(0);
   });
 });
 
