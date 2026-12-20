@@ -16,6 +16,8 @@ export interface CheckSale {
   net_egp: number;
   /** The money for its order is with us. */
   paid?: boolean;
+  /** Where its order is now: to_ship, on_the_road, delivered, back. */
+  stage?: string;
 }
 
 export interface CheckReturn {
@@ -366,9 +368,38 @@ export interface BatchLine {
   paidMoney: number;
   defects: number;
   left: number;
+  leftValue: number;
+  /** Of the pieces sold and not paid for yet: still here, with the courier, delivered. */
+  toShip: number;
+  toShipValue: number;
+  road: number;
+  roadValue: number;
+  payLater: number;
+  payLaterValue: number;
 }
 
 export const BATCH_GAP_DAYS = 14;
+
+const EMPTY_BATCH: BatchLine = {
+  number: 0,
+  from: null,
+  to: null,
+  made: 0,
+  sold: 0,
+  returned: 0,
+  money: 0,
+  paid: 0,
+  paidMoney: 0,
+  defects: 0,
+  left: 0,
+  leftValue: 0,
+  toShip: 0,
+  toShipValue: 0,
+  road: 0,
+  roadValue: 0,
+  payLater: 0,
+  payLaterValue: 0,
+};
 
 const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
 
@@ -393,13 +424,13 @@ export function batchCheck(input: {
   for (const day of days) {
     const last = batches[batches.length - 1];
     if (!last || dayNumber(day) - dayNumber(last.from!) > BATCH_GAP_DAYS) {
-      batches.push({ number: batches.length + 1, from: day, to: day, made: 0, sold: 0, returned: 0, money: 0, paid: 0, paidMoney: 0, defects: 0, left: 0 });
+      batches.push({ ...EMPTY_BATCH, number: batches.length + 1, from: day, to: day });
     } else {
       last.to = day;
     }
     batchOfDay.set(day, batches.length);
   }
-  const outside: BatchLine = { number: 0, from: null, to: null, made: 0, sold: 0, returned: 0, money: 0, paid: 0, paidMoney: 0, defects: 0, left: 0 };
+  const outside: BatchLine = { ...EMPTY_BATCH };
   const lineOf = (number: number): BatchLine => (number === 0 ? outside : (batches[number - 1] ?? outside));
 
   // Each receipt, oldest first, with what is still unsold of it.
@@ -410,7 +441,7 @@ export function batchCheck(input: {
   for (const lot of lots) lineOf(lot.batch).made += lot.quantity;
 
   // Sales and returns in the order they happened; a sale before a return on the same day.
-  type Taken = { batch: number; lot: Lot | null; count: number; unit: number; paid: boolean };
+  type Taken = { batch: number; lot: Lot | null; count: number; unit: number; paid: boolean; stage: string };
   const taken = new Map<string, Taken[]>();
   const condition = new Map(conditions.map((c) => [c.id, c]));
   const events = [
@@ -432,9 +463,9 @@ export function batchCheck(input: {
         const count = Math.min(left, lot.remaining);
         lot.remaining -= count;
         left -= count;
-        added.push({ batch: lot.batch, lot, count, unit, paid: !!sale.paid });
+        added.push({ batch: lot.batch, lot, count, unit, paid: !!sale.paid, stage: sale.stage ?? '' });
       }
-      if (left > 0) added.push({ batch: 0, lot: null, count: left, unit, paid: !!sale.paid });
+      if (left > 0) added.push({ batch: 0, lot: null, count: left, unit, paid: !!sale.paid, stage: sale.stage ?? '' });
       for (const part of added) {
         const row = lineOf(part.batch);
         row.sold += part.count;
@@ -486,19 +517,51 @@ export function batchCheck(input: {
     }
   }
 
-  // On the shelf now: the newest pieces.
+  // Sold and not paid for yet: where those pieces are now.
+  for (const list of taken.values()) {
+    for (const part of list) {
+      if (part.count <= 0 || part.paid) continue;
+      const row = lineOf(part.batch);
+      const value = part.count * part.unit;
+      if (part.stage === 'to_ship') {
+        row.toShip += part.count;
+        row.toShipValue += value;
+      } else if (part.stage === 'on_the_road') {
+        row.road += part.count;
+        row.roadValue += value;
+      } else if (part.stage === 'delivered') {
+        row.payLater += part.count;
+        row.payLaterValue += value;
+      }
+    }
+  }
+
+  // On the shelf now: the newest pieces, at their selling price.
   for (const variant of variants) {
     let left = variant.left;
     for (const lot of [...lots].reverse()) {
       if (left <= 0) break;
       if (lot.variant_id !== variant.variant_id) continue;
       const n = Math.min(left, lot.quantity);
-      lineOf(lot.batch).left += n;
+      const row = lineOf(lot.batch);
+      row.left += n;
+      row.leftValue += n * Number(variant.price);
       left -= n;
     }
-    outside.left += Math.max(left, 0);
+    if (left > 0) {
+      outside.left += left;
+      outside.leftValue += left * Number(variant.price);
+    }
   }
 
-  const rows = [...batches, outside].map((row) => ({ ...row, money: round(row.money), paidMoney: round(row.paidMoney) }));
+  const rows = [...batches, outside].map((row) => ({
+    ...row,
+    money: round(row.money),
+    paidMoney: round(row.paidMoney),
+    leftValue: round(row.leftValue),
+    toShipValue: round(row.toShipValue),
+    roadValue: round(row.roadValue),
+    payLaterValue: round(row.payLaterValue),
+  }));
   return rows.filter((row) => row.number > 0 || row.sold !== 0 || row.returned !== 0 || row.left !== 0 || row.defects !== 0);
 }

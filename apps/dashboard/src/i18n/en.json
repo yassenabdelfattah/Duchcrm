@@ -1979,6 +1979,7 @@
     "removeConfirm": "Remove the gift"
   },
   "productCheck": {
+    "soldPaid": "Sold & paid",
     "noBatch": "Not from a batch",
     "made": "Made",
     "batch": "Batch received",

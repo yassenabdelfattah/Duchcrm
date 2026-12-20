@@ -192,6 +192,36 @@ describe('batchCheck', () => {
     ]);
   });
 
+  it('says where the unpaid pieces of each batch are, and what the shelf is worth', async () => {
+    const { batchCheck } = await import('../apps/dashboard/src/lib/productCheck');
+    const [row] = batchCheck({
+      variants: [{ variant_id: 'L', sku: 'P-L', label: 'L', left: 1, price: 1500 }],
+      receipts: [{ variant_id: 'L', on: '2026-09-27', quantity: 5 }],
+      sales: [
+        { ...sale('a', 'L', 1, 1500), placed_on: '2026-10-01', paid: true, stage: 'delivered' },
+        { ...sale('b', 'L', 1, 1400), placed_on: '2026-10-02', stage: 'to_ship' },
+        { ...sale('c', 'L', 1, 1500), placed_on: '2026-10-03', stage: 'on_the_road' },
+        { ...sale('d', 'L', 1, 1500), placed_on: '2026-10-04', stage: 'delivered' },
+      ],
+      returns: [],
+      conditions: [],
+      damagedOut: [],
+    });
+    const { paid, paidMoney, left, leftValue, toShip, toShipValue, road, roadValue, payLater, payLaterValue } = row!;
+    expect({ paid, paidMoney, left, leftValue, toShip, toShipValue, road, roadValue, payLater, payLaterValue }).toEqual({
+      paid: 1,
+      paidMoney: 1500,
+      left: 1,
+      leftValue: 1500,
+      toShip: 1,
+      toShipValue: 1400,
+      road: 1,
+      roadValue: 1500,
+      payLater: 1,
+      payLaterValue: 1500,
+    });
+  });
+
   it('keeps what sold beyond every batch apart', async () => {
     const { batchCheck } = await import('../apps/dashboard/src/lib/productCheck');
     const rows = batchCheck({

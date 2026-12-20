@@ -1979,6 +1979,7 @@
     "removeConfirm": "شيل الهدية"
   },
   "productCheck": {
+    "soldPaid": "اتباع واتدفع",
     "noBatch": "مش من دفعة",
     "made": "اتعمل",
     "batch": "الدفعة اتستلمت",

@@ -124,19 +124,22 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
       ]);
       if (damaged.error) throw damaged.error;
 
-      // Which of those orders we have the money for.
+      // Which of those orders we have the money for, and where each is now.
       const orderIds = [...new Set(sales.map((sale) => sale.order_id))];
-      const paidIds = new Set<string>();
+      const state = new Map<string, { stage: string; payment_status: string }>();
       for (let i = 0; i < orderIds.length; i += 200) {
         const { data: batch, error: failed } = await supabase
-          .from('orders')
-          .select('id')
-          .in('id', orderIds.slice(i, i + 200))
-          .in('payment_status', ['paid', 'partially_refunded']);
+          .from('v_order_list')
+          .select('id, stage, payment_status')
+          .in('id', orderIds.slice(i, i + 200));
         if (failed) throw failed;
-        for (const row of (batch ?? []) as { id: string }[]) paidIds.add(row.id);
+        for (const row of (batch ?? []) as { id: string; stage: string; payment_status: string }[]) state.set(row.id, row);
       }
-      for (const sale of sales) sale.paid = paidIds.has(sale.order_id);
+      for (const sale of sales) {
+        const now = state.get(sale.order_id);
+        sale.paid = now?.payment_status === 'paid' || now?.payment_status === 'partially_refunded';
+        sale.stage = now?.stage;
+      }
 
       const lineIds = returns.map((r) => r.return_line_id);
       const conditions: CheckReturnCondition[] = [];
@@ -498,7 +501,7 @@ function BatchTable({ rows }: { rows: BatchLine[] }) {
         : `${formatDate(row.from!, locale)} – ${formatDate(row.to!, locale)}`;
   return (
     <div className="overflow-x-auto rounded-lg border border-duch-line">
-      <table className="w-full min-w-[44rem] text-sm">
+      <table className="w-full min-w-[60rem] text-sm">
         <thead className="bg-stone-50 text-xs text-stone-500">
           <tr>
             <th className="sticky start-0 bg-stone-50 px-2 py-2 text-start font-semibold">{t('productCheck.batch')}</th>
@@ -506,9 +509,12 @@ function BatchTable({ rows }: { rows: BatchLine[] }) {
             <th className={head}>{t('productCheck.sold')}</th>
             <th className={head}>{t('productCheck.returnedShort')}</th>
             <th className={head}>{t('productCheck.money')}</th>
-            <th className={head}>{t('productCheck.paid')}</th>
-            <th className={head}>{t('productCheck.defectsShort')}</th>
-            <th className={head}>{t('productCheck.left')}</th>
+            <th className={cx(head, 'border-s border-duch-line')}>{t('productCheck.soldPaid')}</th>
+            <th className={head}>{t('productCheck.inStock')}</th>
+            <th className={head}>{t('productCheck.toShip')}</th>
+            <th className={head}>{t('productCheck.road')}</th>
+            <th className={head}>{t('productCheck.payLater')}</th>
+            <th className={cx(head, 'border-s border-duch-line')}>{t('productCheck.defectsShort')}</th>
           </tr>
         </thead>
         <tbody className="tabular divide-y divide-duch-line">
@@ -524,9 +530,17 @@ function BatchTable({ rows }: { rows: BatchLine[] }) {
               </td>
               <td className="px-2 py-2 text-end text-stone-600">{row.returned}</td>
               <td className="whitespace-nowrap px-2 py-2 text-end">{money(row.money)}</td>
-              <td className="whitespace-nowrap px-2 py-2 text-end font-semibold text-emerald-700">{money(row.paidMoney)}</td>
-              <td className={cx('px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>{row.defects}</td>
-              <td className={cx('px-2 py-2 text-end font-bold', row.left === 0 && 'text-stone-400')}>{row.left}</td>
+              <td className="border-s border-duch-line px-2 py-1.5 text-end">
+                <span className={cx('block', row.paid > 0 ? 'font-bold text-emerald-700' : 'text-stone-400')}>{row.paid}</span>
+                {row.paid > 0 ? <span className="block whitespace-nowrap text-[11px] text-emerald-700">{money(row.paidMoney)}</span> : null}
+              </td>
+              <Now count={row.left} value={money(row.leftValue)} />
+              <Now count={row.toShip} value={money(row.toShipValue)} />
+              <Now count={row.road} value={money(row.roadValue)} />
+              <Now count={row.payLater} value={money(row.payLaterValue)} />
+              <td className={cx('border-s border-duch-line px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>
+                {row.defects}
+              </td>
             </tr>
           ))}
         </tbody>
