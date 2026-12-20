@@ -47,17 +47,17 @@ describe('batchMoney', () => {
 
   it('gives sales to the oldest batch and the shelf to the newest', () => {
     const batches = batchMoney({
-      variants: [{ ...variants[0]!, left: 2 }],
+      variants: [{ ...variants[0]!, left: 4 }],
       receipts: [
         { variant_id: 'm', on: '2026-09-27', quantity: 2 },
-        { variant_id: 'm', on: '2026-12-16', quantity: 3 },
+        { variant_id: 'm', on: '2026-12-16', quantity: 5 },
       ],
       sales: [sale('a', 'm', '2026-10-01', 1), sale('b', 'm', '2026-12-17', 1), sale('c', 'm', '2026-12-18', 1)],
       returns: [],
     });
     expect(batches.map((b) => [b.from, b.totals.paid, b.totals.stock])).toEqual([
       ['2026-09-27', 2, 0],
-      ['2026-12-16', 1, 2],
+      ['2026-12-16', 1, 4],
     ]);
   });
 
@@ -73,6 +73,39 @@ describe('batchMoney', () => {
     });
     expect(batches).toHaveLength(1);
     expect(batches[0]?.totals.made).toBe(6);
+  });
+
+  it('adds a few pieces received on their own to the batch before', () => {
+    const batches = batchMoney({
+      variants,
+      receipts: [
+        { variant_id: 'm', on: '2026-09-27', quantity: 20 },
+        { variant_id: 'm', on: '2026-10-27', quantity: 1 },
+        { variant_id: 'l', on: '2026-12-16', quantity: 20 },
+      ],
+      sales: [],
+      returns: [],
+    });
+    expect(batches.map((b) => [b.from, b.to, b.totals.made])).toEqual([
+      ['2026-09-27', '2026-10-27', 21],
+      ['2026-12-16', '2026-12-16', 20],
+    ]);
+  });
+
+  it('counts pieces sold beyond the batch (found in stock counts) in the batch they were sold from', () => {
+    const batches = batchMoney({
+      variants,
+      receipts: [
+        { variant_id: 'm', on: '2026-09-27', quantity: 1 },
+        { variant_id: 'm', on: '2026-12-16', quantity: 5 },
+      ],
+      sales: [sale('a', 'm', '2026-10-01', 1), sale('b', 'm', '2026-11-01', 1), sale('c', 'm', '2026-12-17', 1)],
+      returns: [],
+    });
+    expect(batches.map((b) => [b.totals.made, b.totals.paid])).toEqual([
+      [1, 2],
+      [5, 1],
+    ]);
   });
 
   it('takes a return off the sale and shows it coming back until it is checked in', () => {

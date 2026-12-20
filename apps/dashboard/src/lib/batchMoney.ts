@@ -5,7 +5,9 @@
  * pieces still on the shelf. By colour and size, and nothing else.
  *
  * A batch is the stock received from the factory within two weeks of its
- * first receipt. Pieces leave oldest first: a sale is matched to the oldest
+ * first receipt; a handful of pieces received on their own later join the
+ * batch before them (the owner: "anything before this month is the first
+ * batch"). Pieces leave oldest first: a sale is matched to the oldest
  * batch that still had that size when it was ordered, a return puts the
  * piece back into the batch it was sold from, and the shelf now is the
  * newest pieces.
@@ -79,6 +81,8 @@ export interface MoneyBatch {
 }
 
 export const BATCH_GAP_DAYS = 14;
+/** Fewer pieces than this, received on their own, join the batch before. */
+export const SMALL_RECEIPT = 5;
 
 const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -138,11 +142,25 @@ export function batchMoney(input: {
   const days = [...new Set(mine.map((r) => r.on))].sort();
   const batches: { number: number; from: string; to: string }[] = [];
   const batchOfDay = new Map<string, number>();
+  const piecesOn = new Map<string, number>();
+  for (const r of mine) piecesOn.set(r.on, (piecesOn.get(r.on) ?? 0) + r.quantity);
+  const groups: string[][] = [];
   for (const day of days) {
-    const last = batches[batches.length - 1];
-    if (!last || dayNumber(day) - dayNumber(last.from) > BATCH_GAP_DAYS) batches.push({ number: batches.length + 1, from: day, to: day });
-    else last.to = day;
-    batchOfDay.set(day, batches.length);
+    const last = groups[groups.length - 1];
+    if (!last || dayNumber(day) - dayNumber(last[0]!) > BATCH_GAP_DAYS) groups.push([day]);
+    else last.push(day);
+  }
+  // A handful of pieces arriving on their own count with the batch before them.
+  const merged: string[][] = [];
+  for (const group of groups) {
+    const pieces = group.reduce((sum, day) => sum + (piecesOn.get(day) ?? 0), 0);
+    const last = merged[merged.length - 1];
+    if (last && pieces < SMALL_RECEIPT) last.push(...group);
+    else merged.push([...group]);
+  }
+  for (const group of merged) {
+    batches.push({ number: batches.length + 1, from: group[0]!, to: group[group.length - 1]! });
+    for (const day of group) batchOfDay.set(day, batches.length);
   }
 
   // One line per batch and size.
@@ -188,7 +206,13 @@ export function batchMoney(input: {
         left -= n;
         parts.push({ batch: lot.batch, lot, count: n, unit, share: sale.paidShare });
       }
-      if (left > 0) parts.push({ batch: 0, lot: null, count: left, unit, share: sale.paidShare });
+      if (left > 0) {
+        // More sold than received (pieces found in stock counts): from the
+        // newest batch that had arrived by then.
+        const latest = [...lots].reverse().find((lot) => lot.variant_id === sale.variant_id && lot.on <= event.on);
+        if (latest) latest.remaining -= left;
+        parts.push({ batch: latest?.batch ?? 0, lot: latest ?? null, count: left, unit, share: sale.paidShare });
+      }
       sold.set(`${sale.order_id}:${sale.variant_id}`, parts);
     } else {
       const back = event.back;
