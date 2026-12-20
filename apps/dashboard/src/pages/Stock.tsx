@@ -11,7 +11,7 @@ import { StockOutDialog, StockOutList, type PickRow } from '../components/StockO
 import { PiecesOut } from '../components/PiecesOut';
 import { StockBalance } from '../components/StockBalance';
 import { ScanButton } from '../components/ScanButton';
-import { ProductCheckDialog, type CheckProduct } from '../components/ProductCheck';
+import { BatchMoneyDialog, type MoneyProduct } from '../components/BatchMoney';
 import {
   Badge,
   Button,
@@ -80,15 +80,15 @@ interface ProductGroup {
 type StockState = '' | 'out' | 'low' | 'in' | 'attention';
 type BulkMode = 'receive' | 'count';
 
-/** A product as the sales check takes it: every size, with what is left now. */
-function toCheck(group: ProductGroup): CheckProduct {
+/** A product as the batch money screen takes it: every size, with what is left now. */
+function toMoney(group: ProductGroup): MoneyProduct {
   return {
     id: group.id,
     title: group.title,
     variants: group.variants.map((v) => ({
       variant_id: v.variant_id,
-      sku: v.sku,
-      label: variantLabel(v) || v.sku,
+      product: group.title,
+      size: v.size || variantLabel(v) || v.sku,
       left: v.quantity,
       price: Number(v.price_egp),
     })),
@@ -137,7 +137,7 @@ export function Stock() {
   const [bulk, setBulk] = useState<BulkMode | null>(null);
   const [takingOut, setTakingOut] = useState<PickRow[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [checking, setChecking] = useState<CheckProduct[] | null>(null);
+  const [checking, setChecking] = useState<MoneyProduct[] | null>(null);
 
   const reload = () => setReloadToken((token) => token + 1);
 
@@ -526,9 +526,9 @@ export function Stock() {
                       <Button
                         variant="secondary"
                         className="min-h-9 w-full text-sm sm:w-auto"
-                        onClick={() => setChecking([toCheck(group)])}
+                        onClick={() => setChecking([toMoney(group)])}
                       >
-                        {t('productCheck.open')}
+                        {t('batchMoney.open')}
                       </Button>
                     ) : null}
 
@@ -616,9 +616,9 @@ export function Stock() {
                 <Button
                   variant="secondary"
                   className="min-h-9 px-3 text-xs"
-                  onClick={() => setChecking(groups.filter((group) => group.variants.some((v) => selected.has(v.variant_id))).map(toCheck))}
+                  onClick={() => setChecking(groups.filter((group) => group.variants.some((v) => selected.has(v.variant_id))).map(toMoney))}
                 >
-                  {t('productCheck.openSelected')}
+                  {t('batchMoney.openSelected')}
                 </Button>
               ) : null}
               <Button
@@ -658,7 +658,7 @@ export function Stock() {
         />
       ) : null}
 
-      {checking ? <ProductCheckDialog products={checking} onClose={() => setChecking(null)} /> : null}
+      {checking ? <BatchMoneyDialog products={checking} onClose={() => setChecking(null)} /> : null}
 
       {takingOut ? (
         <StockOutDialog
