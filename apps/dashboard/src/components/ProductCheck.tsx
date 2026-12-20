@@ -4,8 +4,12 @@ import { cairoDate, cairoDatePlusDays, formatDate, formatEGP } from '@duch/share
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
 import {
+  batchCheck,
   combineChecks,
+  inRange,
   productCheck,
+  type BatchLine,
+  type CheckReceipt,
   type CheckDamagedOut,
   type CheckOpenOrder,
   type CheckReturn,
@@ -44,7 +48,9 @@ async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ da
 }
 
 interface Loaded {
-  sales: CheckSale[];
+  /** All time: the dates are applied here, and batches need every sale. */
+  sales: (CheckSale & { placed_on: string })[];
+  receipts: CheckReceipt[];
   returns: CheckReturn[];
   conditions: CheckReturnCondition[];
   damagedOut: CheckDamagedOut[];
@@ -71,16 +77,15 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
     const ids = products.flatMap((product) => product.variants.map((v) => v.variant_id));
 
     async function load() {
-      const [sales, returns, damaged, openOrders] = await Promise.all([
-        fetchAll<CheckSale>((a, b) => {
-          let query = supabase
+      const [sales, returns, damaged, openOrders, received] = await Promise.all([
+        fetchAll<CheckSale & { placed_on: string }>((a, b) =>
+          supabase
             .from('v_report_lines')
-            .select('order_id, order_number, variant_id, quantity, net_egp')
-            .in('product_id', productIds);
-          if (from) query = query.gte('placed_on', from);
-          if (to) query = query.lte('placed_on', to);
-          return query.order('line_id').range(a, b);
-        }),
+            .select('order_id, order_number, variant_id, quantity, net_egp, placed_on')
+            .in('product_id', productIds)
+            .order('line_id')
+            .range(a, b),
+        ),
         fetchAll<CheckReturn>((a, b) =>
           supabase
             .from('v_report_returns')
@@ -104,6 +109,16 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
             .eq('is_closed', false)
             .neq('stage', 'cancelled')
             .order('id')
+            .range(a, b),
+        ),
+        // What came from the factory, and when: the batches.
+        fetchAll<{ variant_id: string; quantity_delta: number; created_at: string }>((a, b) =>
+          supabase
+            .from('stock_movements')
+            .select('variant_id, quantity_delta, created_at')
+            .eq('reason', 'production_in')
+            .in('variant_id', ids)
+            .order('created_at')
             .range(a, b),
         ),
       ]);
@@ -153,7 +168,8 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
           open: !out?.closed_at,
         };
       });
-      return { sales, returns, conditions, damagedOut, openOrders };
+      const receipts = received.map((row) => ({ variant_id: row.variant_id, on: cairoDate(row.created_at), quantity: row.quantity_delta }));
+      return { sales, receipts, returns, conditions, damagedOut, openOrders };
     }
 
     load()
@@ -166,7 +182,7 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
     return () => {
       cancelled = true;
     };
-  }, [products, from, to]);
+  }, [products]);
 
   // Each product on its own, then all of them together.
   const checks = useMemo(() => {
@@ -178,7 +194,7 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
         title: product.title,
         check: productCheck({
           variants: product.variants,
-          sales: data.sales.filter((row) => has(row.variant_id)),
+          sales: data.sales.filter((row) => has(row.variant_id) && inRange(row.placed_on, from, to)),
           returns: data.returns.filter((row) => has(row.variant_id)),
           conditions: data.conditions,
           damagedOut: data.damagedOut.filter((row) => has(row.variant_id)),
@@ -190,6 +206,16 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
     });
   }, [data, products, from, to]);
   const check = useMemo(() => (checks ? combineChecks(checks) : null), [checks]);
+  // Batch by batch, whatever the dates: all the products together, then each.
+  const batches = useMemo(() => {
+    if (!data) return null;
+    const run = (variants: CheckProduct['variants']) =>
+      batchCheck({ variants, sales: data.sales, returns: data.returns, conditions: data.conditions, damagedOut: data.damagedOut, receipts: data.receipts });
+    return {
+      all: run(products.flatMap((product) => product.variants)),
+      each: products.map((product) => ({ title: product.title, rows: run(product.variants) })),
+    };
+  }, [data, products]);
   const several = products.length > 1;
   const money = (value: number) => formatEGP(value, locale);
 
@@ -307,6 +333,27 @@ export function ProductCheckDialog({ products, onClose }: { products: CheckProdu
                 ))
               : null}
             <p className="text-xs text-stone-500">{t('productCheck.howSold')}</p>
+
+            {/* Batch by batch. */}
+            {batches && batches.all.length > 0 ? (
+              <div className="space-y-1.5">
+                <h3 className="text-sm font-bold">{t('productCheck.byBatch')}</h3>
+                <p className="text-xs text-stone-500">{t('productCheck.byBatchHelp')}</p>
+                <BatchTable rows={batches.all} />
+                {several
+                  ? batches.each
+                      .filter((own) => own.rows.length > 0)
+                      .map((own) => (
+                        <div key={own.title} className="space-y-1.5 pt-2">
+                          <h4 className="text-xs font-bold">
+                            <bdi>{own.title}</bdi>
+                          </h4>
+                          <BatchTable rows={own.rows} />
+                        </div>
+                      ))
+                  : null}
+              </div>
+            ) : null}
 
             {/* Why they came back. */}
             {check.reasons.length > 0 ? (
@@ -434,6 +481,55 @@ function SizeTable({ rows, totals }: { rows: (Figures & { label: string })[]; to
             {cells(totals, true)}
           </tr>
         </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function BatchTable({ rows }: { rows: BatchLine[] }) {
+  const { t, locale } = useLocale();
+  const money = (value: number) => formatEGP(value, locale);
+  const head = 'px-2 py-2 text-end font-semibold';
+  const when = (row: BatchLine) =>
+    row.number === 0
+      ? t('productCheck.noBatch')
+      : row.from === row.to
+        ? formatDate(row.from!, locale)
+        : `${formatDate(row.from!, locale)} – ${formatDate(row.to!, locale)}`;
+  return (
+    <div className="overflow-x-auto rounded-lg border border-duch-line">
+      <table className="w-full min-w-[44rem] text-sm">
+        <thead className="bg-stone-50 text-xs text-stone-500">
+          <tr>
+            <th className="sticky start-0 bg-stone-50 px-2 py-2 text-start font-semibold">{t('productCheck.batch')}</th>
+            <th className={head}>{t('productCheck.made')}</th>
+            <th className={head}>{t('productCheck.sold')}</th>
+            <th className={head}>{t('productCheck.returnedShort')}</th>
+            <th className={head}>{t('productCheck.money')}</th>
+            <th className={head}>{t('productCheck.paid')}</th>
+            <th className={head}>{t('productCheck.defectsShort')}</th>
+            <th className={head}>{t('productCheck.left')}</th>
+          </tr>
+        </thead>
+        <tbody className="tabular divide-y divide-duch-line">
+          {rows.map((row) => (
+            <tr key={row.number}>
+              <td className={cx('sticky start-0 bg-white px-2 py-2 font-bold', row.number === 0 && 'font-normal text-stone-500')}>
+                <bdi>{when(row)}</bdi>
+              </td>
+              <td className="px-2 py-2 text-end">{row.number === 0 ? '—' : row.made}</td>
+              <td className="px-2 py-2 text-end font-bold">
+                {row.sold}
+                {row.made > 0 ? <span className="block text-[11px] font-normal text-stone-500">{Math.round((row.sold / row.made) * 100)}%</span> : null}
+              </td>
+              <td className="px-2 py-2 text-end text-stone-600">{row.returned}</td>
+              <td className="whitespace-nowrap px-2 py-2 text-end">{money(row.money)}</td>
+              <td className="whitespace-nowrap px-2 py-2 text-end font-semibold text-emerald-700">{money(row.paidMoney)}</td>
+              <td className={cx('px-2 py-2 text-end', row.defects > 0 ? 'font-bold text-red-700' : 'text-stone-400')}>{row.defects}</td>
+              <td className={cx('px-2 py-2 text-end font-bold', row.left === 0 && 'text-stone-400')}>{row.left}</td>
+            </tr>
+          ))}
+        </tbody>
       </table>
     </div>
   );

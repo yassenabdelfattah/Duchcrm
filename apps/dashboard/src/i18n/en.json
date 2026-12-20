@@ -1979,6 +1979,11 @@
     "removeConfirm": "Remove the gift"
   },
   "productCheck": {
+    "noBatch": "Not from a batch",
+    "made": "Made",
+    "batch": "Batch received",
+    "byBatchHelp": "A batch is what came from the factory together (received within two weeks). Pieces sell oldest batch first, so each sale is matched to the oldest batch that still had that size; what's on the shelf now is the newest. Whatever the dates above.",
+    "byBatch": "By batch",
     "paidPieces": "{{count}} pieces",
     "paid": "Paid",
     "gaveUp": "Not coming back",

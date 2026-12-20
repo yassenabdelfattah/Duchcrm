@@ -160,3 +160,51 @@ describe('paid', () => {
     expect({ sold, money, paid, paidMoney }).toEqual({ sold: 2, money: 3000, paid: 1, paidMoney: 1500 });
   });
 });
+
+describe('batchCheck', () => {
+  it('sells the oldest batch first, returns go back to their batch, and the shelf is the newest', async () => {
+    const { batchCheck } = await import('../apps/dashboard/src/lib/productCheck');
+    const rows = batchCheck({
+      // 2 left on the shelf now.
+      variants: [{ variant_id: 'L', sku: 'P-L', label: 'L', left: 2, price: 1500 }],
+      receipts: [
+        { variant_id: 'L', on: '2026-09-27', quantity: 4 },
+        // Two days apart: the same batch.
+        { variant_id: 'L', on: '2026-12-14', quantity: 1 },
+        { variant_id: 'L', on: '2026-12-16', quantity: 2 },
+      ],
+      sales: [
+        { ...sale('a', 'L', 3, 4500), placed_on: '2026-10-01', paid: true },
+        // Comes back faulty: its piece is on the shelf again, batch 1's.
+        { ...sale('b', 'L', 1, 1500), placed_on: '2026-10-05' },
+        // The last of batch 1, then batch 2's first piece (the rest came on the 16th).
+        { ...sale('c', 'L', 2, 3000), placed_on: '2026-12-15', paid: true },
+      ],
+      returns: [
+        { return_line_id: 'r', order_id: 'b', order_number: '#b', variant_id: 'L', quantity: 1, value_egp: 1500, reason: 'faulty', return_type: 'refusal', returned_on: '2026-10-10' },
+      ],
+      conditions: [],
+      damagedOut: [],
+    });
+    expect(rows.map((r) => [r.number, r.from, r.to, r.made, r.sold, r.returned, r.money, r.paid, r.defects, r.left])).toEqual([
+      [1, '2026-09-27', '2026-09-27', 4, 4, 1, 6000, 4, 1, 0],
+      [2, '2026-12-14', '2026-12-16', 3, 1, 0, 1500, 1, 0, 2],
+    ]);
+  });
+
+  it('keeps what sold beyond every batch apart', async () => {
+    const { batchCheck } = await import('../apps/dashboard/src/lib/productCheck');
+    const rows = batchCheck({
+      variants: [{ variant_id: 'L', sku: 'P-L', label: 'L', left: 0, price: 1500 }],
+      receipts: [{ variant_id: 'L', on: '2026-09-27', quantity: 1 }],
+      sales: [{ ...sale('a', 'L', 2, 3000), placed_on: '2026-10-01' }],
+      returns: [],
+      conditions: [],
+      damagedOut: [],
+    });
+    expect(rows.map((r) => [r.number, r.made, r.sold])).toEqual([
+      [1, 1, 1],
+      [0, 0, 1],
+    ]);
+  });
+});

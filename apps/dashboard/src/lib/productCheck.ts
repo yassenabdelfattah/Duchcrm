@@ -336,3 +336,169 @@ export function combineChecks(checks: { title: string; check: ProductCheck }[]):
     defects,
   };
 }
+
+// --- Batches ------------------------------------------------------------------
+//
+// A batch is what came from the factory together (the owner, 2026-12-20: the
+// puffer jackets came in September, and black again in December). It is read
+// from the stock received from the factory: receipts within two weeks of a
+// batch's first one belong to it. Pieces leave oldest first, so a sale is
+// matched to the oldest batch that still had that size when it was ordered;
+// a return goes back to the batch it was sold from; what is on the shelf now
+// is the newest pieces.
+
+export interface CheckReceipt {
+  variant_id: string;
+  on: string;
+  quantity: number;
+}
+
+export interface BatchLine {
+  /** 0 for pieces from no batch: sold before any receipt, or beyond it. */
+  number: number;
+  from: string | null;
+  to: string | null;
+  made: number;
+  sold: number;
+  returned: number;
+  money: number;
+  paid: number;
+  paidMoney: number;
+  defects: number;
+  left: number;
+}
+
+export const BATCH_GAP_DAYS = 14;
+
+const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
+
+export function batchCheck(input: {
+  variants: CheckVariant[];
+  /** Every sale of the products, all time, with the day it was ordered. */
+  sales: (CheckSale & { placed_on: string })[];
+  returns: CheckReturn[];
+  conditions: CheckReturnCondition[];
+  damagedOut: CheckDamagedOut[];
+  receipts: CheckReceipt[];
+}): BatchLine[] {
+  const { variants, sales, returns, conditions, damagedOut, receipts } = input;
+  const known = new Set(variants.map((v) => v.variant_id));
+  const mine = receipts.filter((r) => known.has(r.variant_id) && r.quantity > 0);
+  if (mine.length === 0) return [];
+
+  // The batches: receipt days, grouped from each batch's first day.
+  const days = [...new Set(mine.map((r) => r.on))].sort();
+  const batchOfDay = new Map<string, number>();
+  const batches: BatchLine[] = [];
+  for (const day of days) {
+    const last = batches[batches.length - 1];
+    if (!last || dayNumber(day) - dayNumber(last.from!) > BATCH_GAP_DAYS) {
+      batches.push({ number: batches.length + 1, from: day, to: day, made: 0, sold: 0, returned: 0, money: 0, paid: 0, paidMoney: 0, defects: 0, left: 0 });
+    } else {
+      last.to = day;
+    }
+    batchOfDay.set(day, batches.length);
+  }
+  const outside: BatchLine = { number: 0, from: null, to: null, made: 0, sold: 0, returned: 0, money: 0, paid: 0, paidMoney: 0, defects: 0, left: 0 };
+  const lineOf = (number: number): BatchLine => (number === 0 ? outside : (batches[number - 1] ?? outside));
+
+  // Each receipt, oldest first, with what is still unsold of it.
+  type Lot = { variant_id: string; on: string; batch: number; quantity: number; remaining: number };
+  const lots: Lot[] = mine
+    .map((r) => ({ variant_id: r.variant_id, on: r.on, batch: batchOfDay.get(r.on)!, quantity: r.quantity, remaining: r.quantity }))
+    .sort((a, b) => a.on.localeCompare(b.on));
+  for (const lot of lots) lineOf(lot.batch).made += lot.quantity;
+
+  // Sales and returns in the order they happened; a sale before a return on the same day.
+  type Taken = { batch: number; lot: Lot | null; count: number; unit: number; paid: boolean };
+  const taken = new Map<string, Taken[]>();
+  const condition = new Map(conditions.map((c) => [c.id, c]));
+  const events = [
+    ...sales.filter((s) => s.variant_id && known.has(s.variant_id)).map((s) => ({ on: s.placed_on, order: 0, sale: s })),
+    ...returns.filter((r) => r.variant_id && known.has(r.variant_id)).map((r) => ({ on: r.returned_on, order: 1, back: r })),
+    ...damagedOut.filter((d) => known.has(d.variant_id)).map((d) => ({ on: d.taken_on, order: 2, out: d })),
+  ].sort((a, b) => a.on.localeCompare(b.on) || a.order - b.order);
+
+  for (const event of events) {
+    if ('sale' in event && event.sale) {
+      const sale = event.sale;
+      const unit = sale.quantity > 0 ? Number(sale.net_egp) / sale.quantity : 0;
+      const key = `${sale.order_id}:${sale.variant_id}`;
+      const added: Taken[] = [];
+      let left = sale.quantity;
+      for (const lot of lots) {
+        if (left <= 0) break;
+        if (lot.variant_id !== sale.variant_id || lot.on > event.on || lot.remaining <= 0) continue;
+        const count = Math.min(left, lot.remaining);
+        lot.remaining -= count;
+        left -= count;
+        added.push({ batch: lot.batch, lot, count, unit, paid: !!sale.paid });
+      }
+      if (left > 0) added.push({ batch: 0, lot: null, count: left, unit, paid: !!sale.paid });
+      for (const part of added) {
+        const row = lineOf(part.batch);
+        row.sold += part.count;
+        row.money += part.count * part.unit;
+        if (part.paid) {
+          row.paid += part.count;
+          row.paidMoney += part.count * part.unit;
+        }
+      }
+      const list = [...(taken.get(key) ?? []), ...added];
+      taken.set(key, list);
+    } else if ('back' in event && event.back) {
+      const back = event.back;
+      const list = taken.get(`${back.order_id}:${back.variant_id}`) ?? [];
+      const unit = back.quantity > 0 ? Number(back.value_egp) / back.quantity : 0;
+      const damaged = condition.get(back.return_line_id)?.quantity_damaged ?? 0;
+      const faulty = back.reason === 'faulty';
+      let count = back.quantity;
+      // Back to the newest pieces it was sold from.
+      for (let i = list.length - 1; i >= 0 && count > 0; i--) {
+        const part = list[i];
+        if (!part) continue;
+        const n = Math.min(count, part.count);
+        if (n <= 0) continue;
+        part.count -= n;
+        count -= n;
+        if (part.lot) part.lot.remaining += n;
+        const row = lineOf(part.batch);
+        row.sold -= n;
+        row.returned += n;
+        row.money -= n * unit;
+        if (part.paid) {
+          row.paid -= n;
+          row.paidMoney -= n * unit;
+        }
+        if (faulty) row.defects += n;
+        else if (damaged > 0) row.defects += Math.min(n, damaged);
+      }
+      // A return of a sale from before these checks: not from a batch.
+      if (count > 0) {
+        outside.returned += count;
+        if (faulty) outside.defects += count;
+      }
+    } else if ('out' in event && event.out) {
+      // Taken out as damaged: from the oldest pieces on the shelf then.
+      const out = event.out;
+      const lot = lots.find((l) => l.variant_id === out.variant_id && l.on <= event.on && l.remaining > 0);
+      lineOf(lot ? lot.batch : 0).defects += out.quantity;
+    }
+  }
+
+  // On the shelf now: the newest pieces.
+  for (const variant of variants) {
+    let left = variant.left;
+    for (const lot of [...lots].reverse()) {
+      if (left <= 0) break;
+      if (lot.variant_id !== variant.variant_id) continue;
+      const n = Math.min(left, lot.quantity);
+      lineOf(lot.batch).left += n;
+      left -= n;
+    }
+    outside.left += Math.max(left, 0);
+  }
+
+  const rows = [...batches, outside].map((row) => ({ ...row, money: round(row.money), paidMoney: round(row.paidMoney) }));
+  return rows.filter((row) => row.number > 0 || row.sold !== 0 || row.returned !== 0 || row.left !== 0 || row.defects !== 0);
+}
