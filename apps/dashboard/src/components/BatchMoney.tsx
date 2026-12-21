@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { cairoDate, formatDate, formatEGP } from '@duch/shared';
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
-import { addLine, batchMoney, paidShare, type MoneyBatch, type MoneyLine, type MoneyReturn, type MoneySale, type MoneyVariant } from '../lib/batchMoney';
+import { addLine, batchMoney, paidShare, readLedger, type MoneyBatch, type MoneyLine, type MoneyReturn, type MoneySale, type MoneyVariant } from '../lib/batchMoney';
 import { useLocale } from '../i18n';
 import { ErrorNote, ListSkeleton, Modal, cx } from './ui';
 
@@ -41,7 +41,7 @@ async function inChunks<T>(ids: string[], read: (chunk: string[]) => PromiseLike
   return rows;
 }
 
-type OrderMoney = { id: string; payment_status: string; exchange_for_order_id: string | null; discount_egp: number; total_egp: number };
+type OrderMoney = { id: string; shopify_order_id: string | number | null; payment_status: string; exchange_for_order_id: string | null; discount_egp: number; total_egp: number };
 
 async function load(products: MoneyProduct[]): Promise<MoneyBatch[]> {
   const productIds = products.map((product) => product.id);
@@ -49,13 +49,14 @@ async function load(products: MoneyProduct[]): Promise<MoneyBatch[]> {
   const variantIds = variants.map((v) => v.variant_id);
 
   const [received, lines, returned] = await Promise.all([
-    fetchAll<{ variant_id: string; quantity_delta: number; created_at: string }>((a, b) =>
+    // The whole ledger: what came from the factory, and when each piece left the shelf.
+    fetchAll<{ variant_id: string; quantity_delta: number; reason: string; reference_type: string | null; reference_id: string | null; created_at: string }>((a, b) =>
       supabase
         .from('stock_movements')
-        .select('variant_id, quantity_delta, created_at')
-        .eq('reason', 'production_in')
+        .select('variant_id, quantity_delta, reason, reference_type, reference_id, created_at')
         .in('variant_id', variantIds)
         .order('created_at')
+        .order('id')
         .range(a, b),
     ),
     fetchAll<{ order_id: string; variant_id: string | null; quantity: number; net_egp: number; placed_on: string }>((a, b) =>
@@ -81,7 +82,7 @@ async function load(products: MoneyProduct[]): Promise<MoneyBatch[]> {
   const orders = new Map<string, OrderMoney>();
   const readOrders = (ids: string[]) =>
     inChunks<OrderMoney>(ids, (chunk) =>
-      supabase.from('orders').select('id, payment_status, exchange_for_order_id, discount_egp, total_egp').in('id', chunk),
+      supabase.from('orders').select('id, shopify_order_id, payment_status, exchange_for_order_id, discount_egp, total_egp').in('id', chunk),
     );
   for (const order of await readOrders(orderIds)) orders.set(order.id, order);
   const originals = [...new Set([...orders.values()].map((o) => o.exchange_for_order_id).filter((id): id is string => !!id && !orders.has(id)))];
@@ -105,11 +106,26 @@ async function load(products: MoneyProduct[]): Promise<MoneyBatch[]> {
   });
   const returns: MoneyReturn[] = returned.map((r) => ({ ...r, received: checkedIn.has(r.return_id) }));
 
+  // The ledger names an order by its id, or by its Shopify id.
+  const orderOf = new Map<string, string>();
+  for (const order of orders.values()) {
+    orderOf.set(order.id, order.id);
+    if (order.shopify_order_id != null) orderOf.set(String(order.shopify_order_id), order.id);
+  }
+  const ledger = readLedger(
+    received.map((m) => ({ ...m, at: m.created_at, on: cairoDate(m.created_at) })),
+    sales,
+    (reference) => orderOf.get(reference),
+  );
+
   return batchMoney({
     variants,
-    receipts: received.map((r) => ({ variant_id: r.variant_id, on: cairoDate(r.created_at), quantity: r.quantity_delta })),
-    sales,
+    receipts: received
+      .filter((m) => m.reason === 'production_in')
+      .map((m) => ({ variant_id: m.variant_id, on: cairoDate(m.created_at), quantity: m.quantity_delta })),
+    sales: ledger.sales,
     returns,
+    others: ledger.others,
   });
 }
 

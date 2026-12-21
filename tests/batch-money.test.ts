@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchMoney, paidShare, type MoneySale } from '../apps/dashboard/src/lib/batchMoney';
+import { batchMoney, paidShare, readLedger, type LedgerMove, type MoneySale } from '../apps/dashboard/src/lib/batchMoney';
 
 const variants = [
   { variant_id: 'm', product: 'Black', size: 'M', left: 0, price: 1500 },
@@ -139,5 +139,82 @@ describe('batchMoney', () => {
     });
     expect(batch?.totals).toMatchObject({ made: 2, paid: 1, received: 1500, moving: 0, stock: 1 });
     expect(batch?.lines.find((line) => line.size === 'L')).toMatchObject({ paid: 1, received: 1500 });
+  });
+
+  it('does not sell the second batch a piece that was taken out of the first and never came back', () => {
+    // One M from the factory, taken out for good; five more later; one sold after that.
+    const batches = batchMoney({
+      variants: [{ ...variants[0]!, left: 4 }],
+      receipts: [
+        { variant_id: 'm', on: '2026-09-27', quantity: 1 },
+        { variant_id: 'm', on: '2026-12-14', quantity: 5 },
+      ],
+      sales: [sale('a', 'm', '2026-12-16', 0)],
+      returns: [],
+      others: [{ variant_id: 'm', on: '2026-11-09', quantity: -1 }],
+    });
+    expect(batches[0]?.totals).toMatchObject({ made: 1, paid: 0, moving: 0, stock: 0 });
+    expect(batches[1]?.totals).toMatchObject({ made: 5, paid: 0, moving: 1, stock: 4 });
+  });
+
+  it('puts a piece found in a count with the batch there was', () => {
+    const [batch] = batchMoney({
+      variants: [{ ...variants[0]!, left: 0 }],
+      receipts: [{ variant_id: 'm', on: '2026-09-27', quantity: 1 }],
+      sales: [sale('a', 'm', '2026-10-01', 1), sale('b', 'm', '2026-11-10', 1)],
+      returns: [],
+      others: [{ variant_id: 'm', on: '2026-11-09', quantity: 1 }],
+    });
+    expect(batch?.totals).toMatchObject({ made: 1, paid: 2, received: 3000 });
+  });
+});
+
+describe('readLedger', () => {
+  const move = (variant: string, delta: number, at: string, type: string, id: string, reason = 'adjustment'): LedgerMove => ({
+    variant_id: variant,
+    quantity_delta: delta,
+    reason,
+    reference_type: type,
+    reference_id: id,
+    at,
+    on: at.slice(0, 10),
+  });
+
+  it('dates a size swapped into an old order from the day of the swap', () => {
+    // Ordered an L in November; swapped for an M in December.
+    const ledger = readLedger(
+      [
+        move('l', -1, '2026-11-24T10:00:00Z', 'order', 'a', 'store_sale'),
+        move('l', 1, '2026-12-14T10:00:00Z', 'order', 'a'),
+        move('m', -1, '2026-12-14T10:00:00Z', 'order', 'a'),
+      ],
+      [sale('a', 'm', '2026-11-24', 0)],
+      (reference) => reference,
+    );
+    expect(ledger.sales).toEqual([sale('a', 'm', '2026-12-14', 0)]);
+    expect(ledger.others).toEqual([]);
+  });
+
+  it('finds a Shopify order by its Shopify id, and keeps the order day when the ledger is silent', () => {
+    const ledger = readLedger(
+      [move('m', -1, '2026-10-02T10:00:00Z', 'shopify_order', '555', 'online_order')],
+      [sale('a', 'm', '2026-10-01', 1), sale('b', 'l', '2026-10-03', 1)],
+      (reference) => (reference === '555' ? 'a' : undefined),
+    );
+    expect(ledger.sales.map((row) => row.placed_on)).toEqual(['2026-10-02', '2026-10-03']);
+  });
+
+  it('nets the pieces that moved without a sale by day', () => {
+    const ledger = readLedger(
+      [
+        move('m', 5, '2026-12-16T11:00:00Z', 'stock_count', 'c'),
+        move('m', -5, '2026-12-16T11:00:01Z', 'batch_correction', 'c'),
+        move('m', 5, '2026-12-16T11:00:01Z', 'batch_correction', 'c', 'production_in'),
+        move('l', -1, '2026-11-09T09:00:00Z', 'stock_out', 's', 'stock_out'),
+      ],
+      [],
+      (reference) => reference,
+    );
+    expect(ledger.others).toEqual([{ variant_id: 'l', on: '2026-11-09', quantity: -1 }]);
   });
 });

@@ -8,9 +8,12 @@
  * first receipt; a handful of pieces received on their own later join the
  * batch before them (the owner: "anything before this month is the first
  * batch"). Pieces leave oldest first: a sale is matched to the oldest
- * batch that still had that size when it was ordered, a return puts the
- * piece back into the batch it was sold from, and the shelf now is the
- * newest pieces.
+ * batch that still had that size on the day the piece left the shelf (the
+ * stock ledger's day, so a size swapped into an old order counts from the
+ * day of the swap), a return puts the piece back into the batch it was sold
+ * from, and the shelf now is the newest pieces. Pieces that left without a
+ * sale (taken out and not brought back, lost in a count) leave oldest first
+ * too, and a piece found in a count joins the newest batch there was.
  *
  * Money is what customers paid for the pieces, after discounts, without
  * delivery. An exchange moves the money: the piece sent back gives up its
@@ -39,6 +42,7 @@ export interface MoneySale {
   quantity: number;
   /** What the customer pays for the line, after discounts; for a replacement, before the credit. */
   net_egp: number;
+  /** The day the pieces left the shelf; the order's day when the ledger does not say. */
   placed_on: string;
   /** How much of the line's money we have: 0 to 1. */
   paidShare: number;
@@ -51,6 +55,76 @@ export interface MoneyReturn {
   returned_on: string;
   /** Checked in on the shelf; otherwise still on its way back. */
   received: boolean;
+}
+
+/** Pieces that left or came back without a sale: stock-outs, counts, corrections. */
+export interface MoneyOther {
+  variant_id: string;
+  on: string;
+  /** Below zero left the shelf; above zero came back or was found. */
+  quantity: number;
+}
+
+/** A line of the stock ledger, as far as the batches need it. */
+export interface LedgerMove {
+  variant_id: string;
+  quantity_delta: number;
+  reason: string;
+  reference_type: string | null;
+  reference_id: string | null;
+  /** When it happened, and the same as a day. */
+  at: string;
+  on: string;
+}
+
+const ORDER_REFERENCES = new Set(['order', 'shopify_order', 'shopify_order_edit']);
+const OTHER_REFERENCES = new Set(['stock_out', 'stock_count', 'manual_adjustment', 'batch_correction']);
+
+/**
+ * Reads the ledger for the batches: the day each sold piece left the shelf,
+ * and the pieces that moved without a sale. `orderOf` turns a ledger
+ * reference (an order's id, or its Shopify id) into the order's id.
+ */
+export function readLedger(
+  moves: LedgerMove[],
+  sales: MoneySale[],
+  orderOf: (reference: string) => string | undefined,
+): { sales: MoneySale[]; others: MoneyOther[] } {
+  const sorted = [...moves].sort((a, b) => a.at.localeCompare(b.at));
+
+  // The days an order's pieces of a size left, the ones an edit put back taken off again.
+  const left = new Map<string, string[]>();
+  const net = new Map<string, MoneyOther>();
+  for (const move of sorted) {
+    if (move.reason === 'production_in' || !move.reference_type) continue;
+    if (ORDER_REFERENCES.has(move.reference_type)) {
+      const order = move.reference_id ? orderOf(move.reference_id) : undefined;
+      if (!order) continue;
+      const key = `${order}:${move.variant_id}`;
+      const days = left.get(key) ?? [];
+      if (move.quantity_delta < 0) for (let i = 0; i < -move.quantity_delta; i++) days.push(move.on);
+      else days.splice(Math.max(0, days.length - move.quantity_delta));
+      left.set(key, days);
+    } else if (OTHER_REFERENCES.has(move.reference_type)) {
+      // A day's ins and outs of a size cancel: a count entered and corrected, a piece out and back.
+      const key = `${move.variant_id}:${move.on}`;
+      const other = net.get(key) ?? { variant_id: move.variant_id, on: move.on, quantity: 0 };
+      other.quantity += move.quantity_delta;
+      net.set(key, other);
+    }
+  }
+
+  const dated: MoneySale[] = [];
+  for (const sale of sales) {
+    const days = (left.get(`${sale.order_id}:${sale.variant_id}`) ?? []).slice(0, sale.quantity);
+    while (days.length < sale.quantity) days.push(sale.placed_on);
+    const perDay = new Map<string, number>();
+    for (const day of days) perDay.set(day, (perDay.get(day) ?? 0) + 1);
+    for (const [day, quantity] of perDay) {
+      dated.push({ ...sale, quantity, net_egp: sale.quantity > 0 ? (Number(sale.net_egp) * quantity) / sale.quantity : 0, placed_on: day });
+    }
+  }
+  return { sales: dated, others: [...net.values()].filter((other) => other.quantity !== 0) };
 }
 
 /** Where a size of a batch stands. */
@@ -132,8 +206,10 @@ export function batchMoney(input: {
   receipts: MoneyReceipt[];
   sales: MoneySale[];
   returns: MoneyReturn[];
+  others?: MoneyOther[];
 }): MoneyBatch[] {
   const { variants, receipts, sales, returns } = input;
+  const others = input.others ?? [];
   const byId = new Map(variants.map((v) => [v.variant_id, v]));
   const mine = receipts.filter((r) => byId.has(r.variant_id) && r.quantity > 0);
   if (mine.length === 0) return [];
@@ -183,13 +259,15 @@ export function batchMoney(input: {
     .sort((a, b) => a.on.localeCompare(b.on));
   for (const lot of lots) lineFor(lot.batch, lot.variant_id)!.made += lot.quantity;
 
-  // Sales and returns as they happened; a sale before a return on the same day.
+  // Sales, returns and the rest as they happened; a sale before a return on the same day.
   type Part = { batch: number; lot: Lot | null; count: number; unit: number; share: number };
   const sold = new Map<string, Part[]>();
   const comingBack: { batch: number; variant_id: string; count: number }[] = [];
+  const gone = new Map<string, { lot: Lot; count: number }[]>();
   const events = [
     ...sales.filter((s) => s.variant_id && byId.has(s.variant_id)).map((s) => ({ on: s.placed_on, kind: 0 as const, sale: s })),
     ...returns.filter((r) => r.variant_id && byId.has(r.variant_id)).map((r) => ({ on: r.returned_on, kind: 1 as const, back: r })),
+    ...others.filter((o) => byId.has(o.variant_id) && o.quantity !== 0).map((o) => ({ on: o.on, kind: 2 as const, other: o })),
   ].sort((a, b) => a.on.localeCompare(b.on) || a.kind - b.kind);
 
   for (const event of events) {
@@ -214,6 +292,37 @@ export function batchMoney(input: {
         parts.push({ batch: latest?.batch ?? 0, lot: latest ?? null, count: left, unit, share: sale.paidShare });
       }
       sold.set(`${sale.order_id}:${sale.variant_id}`, parts);
+    } else if (event.kind === 2) {
+      const other = event.other;
+      const out = gone.get(other.variant_id) ?? [];
+      gone.set(other.variant_id, out);
+      if (other.quantity < 0) {
+        // Left without a sale: oldest first.
+        let left = -other.quantity;
+        for (const lot of lots) {
+          if (left <= 0) break;
+          if (lot.variant_id !== other.variant_id || lot.on > event.on || lot.remaining <= 0) continue;
+          const n = Math.min(left, lot.remaining);
+          lot.remaining -= n;
+          left -= n;
+          out.push({ lot, count: n });
+        }
+      } else {
+        // Back where it left from; a piece nobody took out was found, and joins the newest batch there was.
+        let back = other.quantity;
+        while (back > 0 && out.length > 0) {
+          const last = out[out.length - 1]!;
+          const n = Math.min(back, last.count);
+          last.count -= n;
+          last.lot.remaining += n;
+          back -= n;
+          if (last.count <= 0) out.pop();
+        }
+        if (back > 0) {
+          const latest = [...lots].reverse().find((lot) => lot.variant_id === other.variant_id && lot.on <= event.on);
+          if (latest) latest.remaining += back;
+        }
+      }
     } else {
       const back = event.back;
       const parts = sold.get(`${back.order_id}:${back.variant_id}`) ?? [];
