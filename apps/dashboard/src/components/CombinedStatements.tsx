@@ -7,7 +7,7 @@ import { copyText } from '../lib/clipboard';
 import { giftTotals, type OfferGift } from '../lib/offers';
 import { useLocale } from '../i18n';
 import { Badge, Button, ErrorNote, Spinner, cx } from './ui';
-import type { Breakdown, ProductRow, StatementLine } from './AccountantSummary';
+import { productTitle, type Breakdown, type ProductRow, type StatementLine } from './AccountantSummary';
 
 /**
  * Several statements printed as one (the owner, 2026-11-22): the accountant
@@ -101,14 +101,15 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
   const merged = useMemo(() => {
     const rows = new Map<string, ProductRow>();
     for (const p of products) {
-      const key = `${p.title}\u0000${Number(p.unit_price_egp)}`;
-      const row = rows.get(key) ?? { title: p.title, unit_price_egp: Number(p.unit_price_egp), quantity: 0, total_egp: 0 };
+      const title = productTitle(p, t);
+      const key = `${title}\u0000${Number(p.unit_price_egp)}`;
+      const row = rows.get(key) ?? { title, unit_price_egp: Number(p.unit_price_egp), quantity: 0, total_egp: 0 };
       row.quantity += Number(p.quantity);
       row.total_egp = sumMoney([row.total_egp, Number(p.total_egp)]);
       rows.set(key, row);
     }
     return [...rows.values()].sort((a, b) => b.total_egp - a.total_egp);
-  }, [products]);
+  }, [products, t]);
 
   const total = useMemo(() => {
     const add = (pick: (row: BreakdownRow) => number) => sumMoney(breakdowns.map((row) => Number(pick(row))));

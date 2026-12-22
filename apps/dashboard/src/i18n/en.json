@@ -462,7 +462,8 @@
     "deleteConfirm": "Yes, delete it",
     "deleted": "Deleted statement {{reference}}.",
     "deleteReviewed": "This statement has been reviewed. Reopen it first, then delete it.",
-    "giftsOf": "Gifts of"
+    "giftsOf": "Gifts of",
+    "batchMarker": "Batch {{n}}"
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",

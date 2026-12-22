@@ -462,7 +462,8 @@
     "deleteConfirm": "أيوه، احذف الكشف",
     "deleted": "اتحذف الكشف {{reference}}.",
     "deleteReviewed": "الكشف ده اتراجع. افتحه الأول (\"إعادة فتح\") وبعدين احذفه.",
-    "giftsOf": "هدايا"
+    "giftsOf": "هدايا",
+    "batchMarker": "دفعة {{n}}"
   },
   "settlementOutcome": {
     "delivered": "تم التسليم والتحصيل",

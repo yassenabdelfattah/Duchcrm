@@ -33,6 +33,13 @@ export interface ProductRow {
   unit_price_egp: number;
   quantity: number;
   total_egp: number;
+  /** The factory batch the pieces came from; marked on the statement from the second on. */
+  batch?: number | null;
+}
+
+/** A product's name on a statement, with its batch when it is not the first. */
+export function productTitle(row: Pick<ProductRow, 'title' | 'batch'>, t: (key: string, values?: Record<string, unknown>) => string): string {
+  return Number(row.batch) > 1 ? `${row.title} · ${t('settlements.batchMarker', { n: Number(row.batch) })}` : row.title;
 }
 
 export interface Breakdown {
@@ -69,7 +76,7 @@ export interface StatementHeader {
 export function AccountantSummary({
   header,
   lines,
-  products,
+  products: rows,
   breakdown,
   gifts,
 }: {
@@ -81,6 +88,8 @@ export function AccountantSummary({
   gifts?: MessageGifts[];
 }) {
   const { t, locale } = useLocale();
+  // A product that came in more than one batch is a row per batch, named for it.
+  const products = useMemo(() => rows.map((row) => ({ ...row, title: productTitle(row, t) })), [rows, t]);
   const [status, setStatus] = useState<'idle' | 'copied' | 'selected'>('idle');
   const messageBox = useRef<HTMLTextAreaElement>(null);
 
