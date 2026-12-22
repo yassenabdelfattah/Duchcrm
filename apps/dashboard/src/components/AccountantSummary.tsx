@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { formatDate, formatEGP } from '@duch/shared';
 import { useLocale } from '../i18n';
-import { accountantMessage, type MessageGifts } from '../lib/accountantMessage';
+import { accountantMessage } from '../lib/accountantMessage';
 import { copyText } from '../lib/clipboard';
 import { Button, Card, EmptyState } from './ui';
 
@@ -35,11 +35,20 @@ export interface ProductRow {
   total_egp: number;
   /** The factory batch the pieces came from; marked on the statement from the second on. */
   batch?: number | null;
+  /** The offer the pieces were a gift of, listed at their price; null when customers paid for them. */
+  gift_offer?: string | null;
 }
 
 /** A product's name on a statement, with its batch when it is not the first. */
-export function productTitle(row: Pick<ProductRow, 'title' | 'batch'>, t: (key: string, values?: Record<string, unknown>) => string): string {
-  return Number(row.batch) > 1 ? `${row.title} · ${t('settlements.batchMarker', { n: Number(row.batch) })}` : row.title;
+export function productTitle(
+  row: Pick<ProductRow, 'title' | 'batch' | 'gift_offer'>,
+  t: (key: string, values?: Record<string, unknown>) => string,
+): string {
+  const marks = [
+    Number(row.batch) > 1 ? t('settlements.batchMarker', { n: Number(row.batch) }) : null,
+    row.gift_offer ? t('settlements.giftMarker', { offer: row.gift_offer }) : null,
+  ].filter(Boolean);
+  return marks.length > 0 ? `${row.title} · ${marks.join(' · ')}` : row.title;
 }
 
 export interface Breakdown {
@@ -78,14 +87,11 @@ export function AccountantSummary({
   lines,
   products: rows,
   breakdown,
-  gifts,
 }: {
   header: StatementHeader;
   lines: StatementLine[];
   products: ProductRow[];
   breakdown: Breakdown | null;
-  /** Offer gifts on the statement's orders, per offer. */
-  gifts?: MessageGifts[];
 }) {
   const { t, locale } = useLocale();
   // A product that came in more than one batch is a row per batch, named for it.
@@ -100,8 +106,8 @@ export function AccountantSummary({
   );
 
   const message = useMemo(
-    () => accountantMessage(products, lines, t, breakdown ? Number(breakdown.goods_egp) : undefined, undefined, gifts),
-    [products, lines, t, breakdown, gifts],
+    () => accountantMessage(products, lines, t, breakdown ? Number(breakdown.goods_egp) : undefined),
+    [products, lines, t, breakdown],
   );
 
   async function copy() {

@@ -463,7 +463,11 @@
     "deleted": "اتحذف الكشف {{reference}}.",
     "deleteReviewed": "الكشف ده اتراجع. افتحه الأول (\"إعادة فتح\") وبعدين احذفه.",
     "giftsOf": "هدايا",
-    "batchMarker": "دفعة {{n}}"
+    "batchMarker": "دفعة {{n}}",
+    "giftMarker": "هدية",
+    "transferFee": "مصاريف تحويل",
+    "transferFeeHint": "اكتب المبلغ، وسيبه فاضي لو مفيش",
+    "transferFeeSaved": "اتسجلت مصاريف التحويل"
   },
   "settlementOutcome": {
     "delivered": "تم التسليم والتحصيل",

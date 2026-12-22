@@ -289,15 +289,33 @@ describe('accountantMessage', () => {
     expect(one.startsWith('CSHP--1')).toBe(false);
   });
 
-  it('closes with each offer\'s gifts, after the net and without changing it', () => {
-    const lines = [line({ order_number: '#1703', collected_egp: 2260 })];
-    const plain = accountantMessage([{ title: 'Silver Baggy Sweatpants', quantity: 1, total_egp: 675 }], lines, t);
-    const withGifts = accountantMessage([{ title: 'Silver Baggy Sweatpants', quantity: 1, total_egp: 675 }], lines, t, undefined, undefined, [
-      { label: 'عرض الشتاء', count: 2, value: 1400 },
-      { label: 'Nothing', count: 0, value: 0 },
-    ]);
-
-    expect(withGifts.startsWith(plain)).toBe(true);
-    expect(withGifts.slice(plain.length)).toBe(['', '--------------------', 'هدايا عرض الشتاء * 2 = 1,400'].join('\n'));
+  it('takes an offer\'s gifts off as one line, not as a customer discount', () => {
+    // #1703: the sweatpants paid for, the jacket a Winter Offer gift (its 700 taken off on the order).
+    const message = accountantMessage(
+      [
+        { title: 'Silver Baggy Sweatpants', quantity: 1, total_egp: 675 },
+        { title: 'Brown Baseball Leather Jacket · هدية', quantity: 1, total_egp: 700, gift_offer: 'عرض الشتاء' },
+      ],
+      [line({ order_number: '#1703', collected_egp: 675 })],
+      t,
+      675,
+    );
+    expect(message).toBe(
+      [
+        'Silver Baggy Sweatpants * 1 = 675',
+        '--------------------',
+        'Brown Baseball Leather Jacket · هدية * 1 = 700',
+        '--------------------',
+        'اجمالي المنتجات = 1,375',
+        '--------------------',
+        'خصومات',
+        'هدايا عرض الشتاء = 700',
+        '--------------------',
+        'اجمالي الخصومات = 700',
+        '--------------------',
+        'صافي التحويل = 675',
+      ].join('\n'),
+    );
+    expect(message).not.toContain(t('settlements.customerDiscounts'));
   });
 });

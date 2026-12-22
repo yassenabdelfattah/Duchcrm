@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Gift, Pencil } from 'lucide-react';
-import { counts, giftTotals, type OfferGift } from '../lib/offers';
+import { counts, type OfferGift } from '../lib/offers';
 import { cairoDate, can, formatDate, formatEGP, sumMoney } from '@duch/shared';
 import { useGetIdentity } from '@refinedev/core';
 import { supabase } from '../lib/supabase';
@@ -989,6 +989,9 @@ function SettlementDetail({
             </div>
           )}
 
+          {/* The transfer fee is on nearly every statement: its box is always here. */}
+          <TransferFee settlementId={settlementId} lines={lines ?? []} onSaved={load} />
+
           {/* For the statement as a whole, rather than any one parcel: out of
               the way until asked for. */}
           <div className="flex flex-wrap gap-2 border-t border-duch-line pt-3">
@@ -1250,7 +1253,6 @@ function SettlementDetail({
           lines={lines}
           products={products}
           breakdown={breakdown}
-          gifts={giftTotals(gifts)}
         />
       ) : null}
 
@@ -1615,6 +1617,88 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
     <div className={cx('flex justify-between', strong && 'border-t border-duch-line pt-1 text-base')}>
       <dt className={strong ? 'font-bold' : 'text-stone-600'}>{label}</dt>
       <dd className={cx('tabular', strong ? 'font-extrabold' : 'font-semibold')}>{value}</dd>
+    </div>
+  );
+}
+
+/** How the transfer fee has always been written on statements. */
+const TRANSFER_FEE_NOTE = 'مصاريف تحويل';
+
+/**
+ * The transfer fee, on nearly every statement (the owner, 2026-12-22): a box
+ * ready to fill, saved as the statement's مصاريف تحويل charge. Changing the
+ * amount replaces the charge; emptying it takes the charge off.
+ */
+function TransferFee({
+  settlementId,
+  lines,
+  onSaved,
+}: {
+  settlementId: string;
+  lines: StatementLine[];
+  onSaved: () => Promise<void>;
+}) {
+  const { t } = useLocale();
+  const current = lines.find((line) => line.outcome === 'adjustment' && (line.note ?? '').trim() === TRANSFER_FEE_NOTE);
+  const saved = current ? Number(current.fee_egp) - Number(current.collected_egp) : 0;
+  const [amount, setAmount] = useState(saved ? String(saved) : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAmount(saved ? String(saved) : '');
+  }, [saved]);
+
+  const value = amount.trim() === '' ? 0 : Number(amount);
+  const changed = Number.isFinite(value) && value >= 0 && value !== saved;
+
+  async function save() {
+    if (!changed) return;
+    setBusy(true);
+    setError(null);
+    let failed: { message?: string; code?: string } | null = null;
+    if (current) {
+      const { error: removeError } = await supabase.rpc('remove_settlement_line', { p_line_id: current.line_id });
+      failed = removeError;
+    }
+    if (!failed && value > 0) {
+      const { error: addError } = await supabase.rpc('add_settlement_adjustment', {
+        p_settlement_id: settlementId,
+        p_label: TRANSFER_FEE_NOTE,
+        p_amount_egp: -value,
+      });
+      failed = addError;
+    }
+    setBusy(false);
+    if (failed) {
+      setError(arabicError(failed));
+      return;
+    }
+    toast(t('settlements.transferFeeSaved'));
+    await onSaved();
+  }
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-[2fr_1fr_auto]">
+      <Field label={t('settlements.transferFee')} hint={t('settlements.transferFeeHint')}>
+        <Input
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void save();
+          }}
+          inputMode="decimal"
+          className="tabular"
+          dir="ltr"
+          placeholder="0"
+        />
+      </Field>
+      <div className="flex items-end">
+        <Button variant="secondary" onClick={() => void save()} disabled={busy || !changed}>
+          {t('app.save')}
+        </Button>
+      </div>
+      {error ? <p className="text-sm text-red-700 sm:col-span-3">{error}</p> : null}
     </div>
   );
 }

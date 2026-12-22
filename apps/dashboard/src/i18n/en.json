@@ -463,7 +463,11 @@
     "deleted": "Deleted statement {{reference}}.",
     "deleteReviewed": "This statement has been reviewed. Reopen it first, then delete it.",
     "giftsOf": "Gifts of",
-    "batchMarker": "Batch {{n}}"
+    "batchMarker": "Batch {{n}}",
+    "giftMarker": "Gift",
+    "transferFee": "Transfer fee",
+    "transferFeeHint": "Type the amount; leave empty if there was none",
+    "transferFeeSaved": "Transfer fee saved"
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",
