@@ -184,6 +184,23 @@ describe('batchMoney', () => {
     const unnamed = batchMoney({ ...input, others: others() });
     expect(unnamed.map((batch) => batch.totals.stock)).toEqual([0, 1]);
   });
+
+  it('takes pieces a count says were never in a batch off it from the start', () => {
+    // Three entered in September, two of them never there; the December sale is of the second batch.
+    const input = {
+      variants: [{ ...variants[0]!, left: 4 }],
+      receipts: [
+        { variant_id: 'm', on: '2026-09-27', quantity: 3 },
+        { variant_id: 'm', on: '2026-12-14', quantity: 5 },
+      ],
+      sales: [sale('a', 'm', '2026-10-01', 1), sale('b', 'm', '2026-12-16', 0)],
+      returns: [],
+    };
+    const named = batchMoney({ ...input, others: [{ variant_id: 'm', on: '2026-12-23', quantity: -2, batch: 1 }] });
+    expect(named.map((batch) => [batch.totals.paid, batch.totals.moving])).toEqual([[1, 0], [0, 1]]);
+    const unnamed = batchMoney({ ...input, others: [{ variant_id: 'm', on: '2026-12-23', quantity: -2 }] });
+    expect(unnamed.map((batch) => [batch.totals.paid, batch.totals.moving])).toEqual([[1, 1], [0, 0]]);
+  });
 });
 
 describe('readLedger', () => {
