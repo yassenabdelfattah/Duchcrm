@@ -198,8 +198,10 @@ describe('batchMoney', () => {
     };
     const named = batchMoney({ ...input, others: [{ variant_id: 'm', on: '2026-12-23', quantity: -2, batch: 1 }] });
     expect(named.map((batch) => [batch.totals.paid, batch.totals.moving])).toEqual([[1, 0], [0, 1]]);
+    expect(named.map((batch) => batch.totals.made)).toEqual([1, 5]);
     const unnamed = batchMoney({ ...input, others: [{ variant_id: 'm', on: '2026-12-23', quantity: -2 }] });
     expect(unnamed.map((batch) => [batch.totals.paid, batch.totals.moving])).toEqual([[1, 1], [0, 0]]);
+    expect(unnamed.map((batch) => batch.totals.made)).toEqual([3, 5]);
   });
 });
 

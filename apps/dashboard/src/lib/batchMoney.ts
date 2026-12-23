@@ -17,7 +17,7 @@
  * too, and a piece found in a count joins the newest batch there was,
  * unless the count's note names its batch ("batch 1", "دفعة 1"). A count
  * that names a batch and comes up short says those pieces were never in it:
- * they are off that batch from the start.
+ * they are off that batch from the start, and off what it made.
  *
  * Money is what customers paid for the pieces, after discounts, without
  * delivery. An exchange moves the money: the piece sent back gives up its
@@ -293,6 +293,8 @@ export function batchMoney(input: {
       const n = Math.min(left, lot.remaining);
       lot.remaining -= n;
       left -= n;
+      // Never there, so never made either.
+      lineFor(lot.batch, lot.variant_id)!.made -= n;
     }
     never.add(other);
   }
