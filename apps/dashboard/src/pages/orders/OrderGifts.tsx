@@ -50,6 +50,23 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
     void load();
   }
 
+  // Free shipping on an order taken in the CRM; a Shopify order's comes from its discount.
+  const byHand = row.shopify_order_id == null;
+  async function setShipsFree(free: boolean) {
+    setError(null);
+    const { error: rpcError } = await supabase.rpc('set_order_free_shipping', { p_order_id: row.id, p_free: free });
+    if (rpcError) {
+      const known: Record<string, string> = {
+        pays_shipping: t('offers.paysShipping'),
+        no_offer: t('offers.noFreeShippingOffer'),
+      };
+      setError(known[rpcError.hint ?? ''] ?? arabicError(rpcError));
+      return;
+    }
+    toast(free ? t('offers.freeShippingAdded') : t('offers.freeShippingRemoved'));
+    void load();
+  }
+
   if (!gifts) return null;
   if (gifts.length === 0 && !freeShipping && !mayEdit) return null;
 
@@ -63,7 +80,26 @@ export function OrderGifts({ row, mayEdit }: { row: OrderRow; mayEdit: boolean }
             {freeShipping.title ? ` · ${freeShipping.title}` : ''}
           </bdi>
           <span className="tabular">{t('offers.waived', { amount: formatEGP(freeShipping.amount, locale) })}</span>
+          {mayEdit && byHand ? (
+            <button
+              type="button"
+              onClick={() => void setShipsFree(false)}
+              aria-label={t('offers.removeFreeShipping')}
+              className="rounded-full p-0.5 hover:bg-sky-100"
+            >
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          ) : null}
         </span>
+      ) : mayEdit && byHand && Number(row.shipping_egp) === 0 ? (
+        <button
+          type="button"
+          onClick={() => void setShipsFree(true)}
+          className="inline-flex items-center gap-1 rounded-full border border-dashed border-duch-line px-3 py-1 text-xs font-semibold text-stone-600 hover:border-stone-400"
+        >
+          <Truck className="size-3.5" aria-hidden="true" />
+          {t('offers.addFreeShipping')}
+        </button>
       ) : null}
       {gifts.map((gift) => {
         const back = gift.state === 'cancelled' || gift.state === 'returned';

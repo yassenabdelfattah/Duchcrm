@@ -1981,7 +1981,15 @@
     "pieceNamed": "Gift named.",
     "removeTitle": "Remove the gift from {{orderNumber}}",
     "removeHelp": "The gift comes off the offer budget. The discount on the order does not change: to charge the customer for it, edit the order and remove the discount.",
-    "removeConfirm": "Remove the gift"
+    "removeConfirm": "Remove the gift",
+    "shipsFree": "Ships free · {{offer}}",
+    "freeShippingNotSaved": "The sale is saved, but free shipping was not; mark it on the order",
+    "addFreeShipping": "Free shipping",
+    "removeFreeShipping": "Take free shipping off",
+    "freeShippingAdded": "Marked as free shipping",
+    "freeShippingRemoved": "Free shipping taken off",
+    "paysShipping": "The customer pays shipping on this order, so it is not free",
+    "noFreeShippingOffer": "No free-shipping offer was running on the day of this order"
   },
   "batchMoney": {
     "title": "Batch money · {{name}}",

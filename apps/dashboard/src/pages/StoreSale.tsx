@@ -12,7 +12,7 @@ import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
 import { useLocale } from '../i18n';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
-import { Button, Card, Code, EmptyState, ErrorNote, Field, Input, Select, Spinner, cx } from '../components/ui';
+import { Button, Card, Code, EmptyState, ErrorNote, Field, Input, Select, Spinner, cx, toast } from '../components/ui';
 import { Invoice } from '../components/Invoice';
 import { Receipt } from '../components/Receipt';
 import { ScanButton } from '../components/ScanButton';
@@ -82,6 +82,9 @@ export function StoreSale() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [shipping, setShipping] = useState('');
+  // The free-shipping offer running now, and whether this order ships free under it.
+  const [freeShipOffer, setFreeShipOffer] = useState<string | null>(null);
+  const [freeShip, setFreeShip] = useState(false);
   const [note, setNote] = useState('');
   const [discount, setDiscount] = useState('');
   // An offer's gift given with the order: which offer, and which piece of the
@@ -294,6 +297,24 @@ export function StoreSale() {
     );
   };
 
+  // The free-shipping offer running now, if there is one.
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('offers')
+      .select('name')
+      .eq('is_active', true)
+      .eq('kind', 'free_shipping')
+      .order('starts_on', { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        if (!cancelled) setFreeShipOffer((data?.[0]?.name as string | undefined) ?? null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // The offers running now, for a gift given with the order.
   useEffect(() => {
     let cancelled = false;
@@ -315,6 +336,9 @@ export function StoreSale() {
   const giftOffer = offers.find((offer) => offer.id === giftOfferId) ?? null;
   const giftLine = giftOffer ? (basket.find((line) => line.variant_id === giftVariantId) ?? null) : null;
   const giftValue = giftLine ? Number(giftLine.unit_price_egp) : 0;
+  // A shop sale is not sent; one that ships free charges nothing for it.
+  const shipsFree = channel !== 'store' && freeShip && freeShipOffer !== null;
+  const shippingCharged = channel === 'store' || shipsFree ? 0 : Number(shipping) || 0;
   const manualDiscount = Number(discount) || 0;
 
   function chooseGiftOffer(offerId: string) {
@@ -394,7 +418,7 @@ export function StoreSale() {
         p_channel: channel,
         // Shipping is only offered for something being sent, so a shop sale
         // cannot carry a stale figure left in the box by the previous order.
-        p_shipping_egp: channel === 'store' ? 0 : Number(shipping) || 0,
+        p_shipping_egp: shippingCharged,
         // The order keeps the name and number typed, even when the number
         // found a customer record under another name.
         p_ship_name: name || null,
@@ -434,11 +458,18 @@ export function StoreSale() {
         gift = { offer: giftOffer.name, title: giftLine.title, value: giftValue, recorded: !giftError };
       }
 
+      // Counted under the free-shipping offer. The sale stands either way; it
+      // can be marked again on the order.
+      if (shipsFree) {
+        const { error: freeError } = await supabase.rpc('set_order_free_shipping', { p_order_id: order.id, p_free: true });
+        if (freeError) toast(t('offers.freeShippingNotSaved'));
+      }
+
       setCompleted({
         order_id: order.id,
         order_number: order.order_number,
         channel,
-        shipping_egp: channel === 'store' ? 0 : Number(shipping) || 0,
+        shipping_egp: shippingCharged,
         total_egp: Number(order.total_egp),
         payment_method: payment,
         created_at: order.created_at,
@@ -476,6 +507,7 @@ export function StoreSale() {
     setCustomerPhone('');
     setCustomerName('');
     setShipping('');
+    setFreeShip(false);
     setPayment('cash');
     // The channel deliberately survives: someone working through a batch of
     // Instagram orders should not have it snap back to the shop counter
@@ -785,15 +817,29 @@ export function StoreSale() {
 
           {/* Shipping only means anything for something being sent. */}
           {channel !== 'store' ? (
-            <Field label={t('sale.shipping')}>
-              <Input
-                value={shipping}
-                onChange={(event) => setShipping(event.target.value)}
-                inputMode="decimal"
-                placeholder="0"
-                className="tabular"
-              />
-            </Field>
+            <div className="space-y-2">
+              <Field label={t('sale.shipping')}>
+                <Input
+                  value={shipsFree ? '0' : shipping}
+                  onChange={(event) => setShipping(event.target.value)}
+                  inputMode="decimal"
+                  placeholder="0"
+                  className="tabular"
+                  disabled={shipsFree}
+                />
+              </Field>
+              {freeShipOffer ? (
+                <label className="flex min-h-9 items-center gap-2 text-sm font-semibold">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-duch-ink"
+                    checked={freeShip}
+                    onChange={(event) => setFreeShip(event.target.checked)}
+                  />
+                  <bdi>{t('offers.shipsFree', { offer: freeShipOffer })}</bdi>
+                </label>
+              ) : null}
+            </div>
           ) : null}
 
           <Field label={t('sale.discount')}>

@@ -1981,7 +1981,15 @@
     "pieceNamed": "اتحددت الهدية.",
     "removeTitle": "شيل الهدية من {{orderNumber}}",
     "removeHelp": "الهدية هتتشال من ميزانية العرض. الخصم نفسه على الطلب مش بيتغير: لو عايز العميل يدفع تمنها، عدّل الطلب وشيل الخصم.",
-    "removeConfirm": "شيل الهدية"
+    "removeConfirm": "شيل الهدية",
+    "shipsFree": "شحن مجاني · {{offer}}",
+    "freeShippingNotSaved": "البيع اتسجل، بس الشحن المجاني متسجلش؛ علّمه من صفحة الأوردر",
+    "addFreeShipping": "شحن مجاني",
+    "removeFreeShipping": "شيل الشحن المجاني",
+    "freeShippingAdded": "اتعلّم شحن مجاني",
+    "freeShippingRemoved": "اتشال الشحن المجاني",
+    "paysShipping": "العميل بيدفع شحن على الأوردر ده، يبقى مش مجاني",
+    "noFreeShippingOffer": "مكانش فيه عرض شحن مجاني شغال يوم الأوردر ده"
   },
   "batchMoney": {
     "title": "فلوس الدفعة · {{name}}",
