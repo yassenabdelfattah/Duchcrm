@@ -10,10 +10,14 @@
  * batch"). Pieces leave oldest first: a sale is matched to the oldest
  * batch that still had that size on the day the piece left the shelf (the
  * stock ledger's day, so a size swapped into an old order counts from the
- * day of the swap), a return puts the piece back into the batch it was sold
+ * day of the swap, and a piece moved from one order to another the same day
+ * keeps the day it first left), a return puts the piece back into the batch it was sold
  * from, and the shelf now is the newest pieces. Pieces that left without a
  * sale (taken out and not brought back, lost in a count) leave oldest first
- * too, and a piece found in a count joins the newest batch there was.
+ * too, and a piece found in a count joins the newest batch there was,
+ * unless the count's note names its batch ("batch 1", "دفعة 1"). A count
+ * that names a batch and comes up short says those pieces were never in it:
+ * they are off that batch from the start, and off what it made.
  *
  * Money is what customers paid for the pieces, after discounts, without
  * delivery. An exchange moves the money: the piece sent back gives up its
@@ -63,6 +67,8 @@ export interface MoneyOther {
   on: string;
   /** Below zero left the shelf; above zero came back or was found. */
   quantity: number;
+  /** The batch a count's note names: where a found piece belongs, or where pieces never were. */
+  batch?: number;
 }
 
 /** A line of the stock ledger, as far as the batches need it. */
@@ -75,10 +81,19 @@ export interface LedgerMove {
   /** When it happened, and the same as a day. */
   at: string;
   on: string;
+  note?: string | null;
 }
 
 const ORDER_REFERENCES = new Set(['order', 'shopify_order', 'shopify_order_edit']);
 const OTHER_REFERENCES = new Set(['stock_out', 'stock_count', 'manual_adjustment', 'batch_correction']);
+
+/** The batch a count's note names: "Found in shop, batch 1", "دفعة 1". */
+export function batchInNote(note: string | null | undefined): number | undefined {
+  const found = /(?:batch|دفعة|دفعه)\s*#?\s*([0-9٠-٩]+)/i.exec(note ?? '');
+  if (!found) return undefined;
+  const digits = found[1]!.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
+  return Number(digits) || undefined;
+}
 
 /**
  * Reads the ledger for the batches: the day each sold piece left the shelf,
@@ -95,6 +110,7 @@ export function readLedger(
   // The days an order's pieces of a size left, the ones an edit put back taken off again.
   const left = new Map<string, string[]>();
   const net = new Map<string, MoneyOther>();
+  const moved = new Map<string, string[]>();
   for (const move of sorted) {
     if (move.reason === 'production_in' || !move.reference_type) continue;
     if (ORDER_REFERENCES.has(move.reference_type)) {
@@ -102,13 +118,20 @@ export function readLedger(
       if (!order) continue;
       const key = `${order}:${move.variant_id}`;
       const days = left.get(key) ?? [];
-      if (move.quantity_delta < 0) for (let i = 0; i < -move.quantity_delta; i++) days.push(move.on);
-      else days.splice(Math.max(0, days.length - move.quantity_delta));
+      // A piece an edit takes off one order and another order takes the same
+      // day never went back on the shelf: it keeps the day it first left.
+      const poolKey = `${move.variant_id}:${move.on}`;
+      const pool = moved.get(poolKey) ?? [];
+      if (move.quantity_delta < 0) for (let i = 0; i < -move.quantity_delta; i++) days.push(pool.pop() ?? move.on);
+      else pool.push(...days.splice(Math.max(0, days.length - move.quantity_delta)));
+      moved.set(poolKey, pool);
       left.set(key, days);
     } else if (OTHER_REFERENCES.has(move.reference_type)) {
       // A day's ins and outs of a size cancel: a count entered and corrected, a piece out and back.
-      const key = `${move.variant_id}:${move.on}`;
-      const other = net.get(key) ?? { variant_id: move.variant_id, on: move.on, quantity: 0 };
+      // A piece a count found says in its note which batch it is from.
+      const batch = move.reference_type === 'stock_count' ? batchInNote(move.note) : undefined;
+      const key = `${move.variant_id}:${move.on}:${batch ?? ''}`;
+      const other = net.get(key) ?? { variant_id: move.variant_id, on: move.on, quantity: 0, ...(batch ? { batch } : {}) };
       other.quantity += move.quantity_delta;
       net.set(key, other);
     }
@@ -253,11 +276,28 @@ export function batchMoney(input: {
     return line;
   };
 
-  type Lot = { variant_id: string; on: string; batch: number; quantity: number; remaining: number };
+  type Lot = { variant_id: string; on: string; batch: number; quantity: number; remaining: number; found?: number };
   const lots: Lot[] = mine
     .map((r) => ({ variant_id: r.variant_id, on: r.on, batch: batchOfDay.get(r.on) ?? 0, quantity: r.quantity, remaining: r.quantity }))
     .sort((a, b) => a.on.localeCompare(b.on));
   for (const lot of lots) lineFor(lot.batch, lot.variant_id)!.made += lot.quantity;
+
+  // Pieces a count says were never in a batch: off it before anything is sold.
+  const never = new Set<MoneyOther>();
+  for (const other of others) {
+    if (!other.batch || other.quantity >= 0 || !byId.has(other.variant_id)) continue;
+    const own = [...lots].reverse().filter((lot) => lot.variant_id === other.variant_id && lot.batch === other.batch);
+    if (own.length === 0) continue;
+    let left = -other.quantity;
+    for (const lot of own) {
+      const n = Math.min(left, lot.remaining);
+      lot.remaining -= n;
+      left -= n;
+      // Never there, so never made either.
+      lineFor(lot.batch, lot.variant_id)!.made -= n;
+    }
+    never.add(other);
+  }
 
   // Sales, returns and the rest as they happened; a sale before a return on the same day.
   type Part = { batch: number; lot: Lot | null; count: number; unit: number; share: number };
@@ -267,7 +307,7 @@ export function batchMoney(input: {
   const events = [
     ...sales.filter((s) => s.variant_id && byId.has(s.variant_id)).map((s) => ({ on: s.placed_on, kind: 0 as const, sale: s })),
     ...returns.filter((r) => r.variant_id && byId.has(r.variant_id)).map((r) => ({ on: r.returned_on, kind: 1 as const, back: r })),
-    ...others.filter((o) => byId.has(o.variant_id) && o.quantity !== 0).map((o) => ({ on: o.on, kind: 2 as const, other: o })),
+    ...others.filter((o) => byId.has(o.variant_id) && o.quantity !== 0 && !never.has(o)).map((o) => ({ on: o.on, kind: 2 as const, other: o })),
   ].sort((a, b) => a.on.localeCompare(b.on) || a.kind - b.kind);
 
   for (const event of events) {
@@ -319,8 +359,11 @@ export function batchMoney(input: {
           if (last.count <= 0) out.pop();
         }
         if (back > 0) {
-          const latest = [...lots].reverse().find((lot) => lot.variant_id === other.variant_id && lot.on <= event.on);
-          if (latest) latest.remaining += back;
+          const arrived = [...lots].reverse().filter((lot) => lot.variant_id === other.variant_id && lot.on <= event.on);
+          const named = other.batch ? arrived.find((lot) => lot.batch === other.batch) : undefined;
+          const lot = named ?? arrived[0];
+          if (lot) lot.remaining += back;
+          if (named) named.found = (named.found ?? 0) + back;
         }
       }
     } else {
@@ -361,6 +404,17 @@ export function batchMoney(input: {
   // On the shelf now: the newest pieces, at their selling price.
   for (const variant of variants) {
     let left = variant.left;
+    // A found piece whose batch the count named, while it is still unsold.
+    for (const lot of lots) {
+      if (left <= 0) break;
+      if (lot.variant_id !== variant.variant_id || !lot.found) continue;
+      const n = Math.min(left, lot.found, Math.max(0, lot.remaining));
+      if (n <= 0) continue;
+      const line = lineFor(lot.batch, variant.variant_id)!;
+      line.stock += n;
+      line.stockValue += n * Number(variant.price);
+      left -= n;
+    }
     for (const lot of [...lots].reverse()) {
       if (left <= 0) break;
       if (lot.variant_id !== variant.variant_id) continue;

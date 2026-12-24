@@ -167,6 +167,42 @@ describe('batchMoney', () => {
     });
     expect(batch?.totals).toMatchObject({ made: 1, paid: 2, received: 3000 });
   });
+
+  it('keeps a found piece on the shelf of the batch its count named', () => {
+    const others = (batch?: number) => [{ variant_id: 'm', on: '2026-12-22', quantity: 1, ...(batch ? { batch } : {}) }];
+    const input = {
+      variants: [{ ...variants[0]!, left: 1 }],
+      receipts: [
+        { variant_id: 'm', on: '2026-09-27', quantity: 1 },
+        { variant_id: 'm', on: '2026-12-14', quantity: 5 },
+      ],
+      sales: [sale('a', 'm', '2026-10-01', 1), { ...sale('b', 'm', '2026-12-16', 1), quantity: 5, net_egp: 7500 }],
+      returns: [],
+    };
+    const named = batchMoney({ ...input, others: others(1) });
+    expect(named.map((batch) => batch.totals.stock)).toEqual([1, 0]);
+    const unnamed = batchMoney({ ...input, others: others() });
+    expect(unnamed.map((batch) => batch.totals.stock)).toEqual([0, 1]);
+  });
+
+  it('takes pieces a count says were never in a batch off it from the start', () => {
+    // Three entered in September, two of them never there; the December sale is of the second batch.
+    const input = {
+      variants: [{ ...variants[0]!, left: 4 }],
+      receipts: [
+        { variant_id: 'm', on: '2026-09-27', quantity: 3 },
+        { variant_id: 'm', on: '2026-12-14', quantity: 5 },
+      ],
+      sales: [sale('a', 'm', '2026-10-01', 1), sale('b', 'm', '2026-12-16', 0)],
+      returns: [],
+    };
+    const named = batchMoney({ ...input, others: [{ variant_id: 'm', on: '2026-12-23', quantity: -2, batch: 1 }] });
+    expect(named.map((batch) => [batch.totals.paid, batch.totals.moving])).toEqual([[1, 0], [0, 1]]);
+    expect(named.map((batch) => batch.totals.made)).toEqual([1, 5]);
+    const unnamed = batchMoney({ ...input, others: [{ variant_id: 'm', on: '2026-12-23', quantity: -2 }] });
+    expect(unnamed.map((batch) => [batch.totals.paid, batch.totals.moving])).toEqual([[1, 1], [0, 0]]);
+    expect(unnamed.map((batch) => batch.totals.made)).toEqual([3, 5]);
+  });
 });
 
 describe('readLedger', () => {
@@ -193,6 +229,35 @@ describe('readLedger', () => {
     );
     expect(ledger.sales).toEqual([sale('a', 'm', '2026-12-14', 0)]);
     expect(ledger.others).toEqual([]);
+  });
+
+  it('keeps the first day of a piece moved to another order the same day', () => {
+    // Three sold in October on one order; in December two are rung again on their own order.
+    const ledger = readLedger(
+      [
+        move('m', -3, '2026-10-18T10:00:00Z', 'order', 'a', 'store_sale'),
+        move('m', 2, '2026-12-22T10:00:00Z', 'order', 'a'),
+        move('m', -2, '2026-12-22T10:01:00Z', 'order', 'b', 'store_sale'),
+        move('m', -1, '2026-12-22T11:00:00Z', 'order', 'c', 'store_sale'),
+      ],
+      [sale('a', 'm', '2026-10-18', 0), { ...sale('b', 'm', '2026-12-22', 1), quantity: 2 }, sale('c', 'm', '2026-12-22', 1)],
+      (reference) => reference,
+    );
+    expect(ledger.sales).toEqual([
+      sale('a', 'm', '2026-10-18', 0),
+      { ...sale('b', 'm', '2026-10-18', 1), quantity: 2 },
+      sale('c', 'm', '2026-12-22', 1),
+    ]);
+  });
+
+  it('reads the batch of a found piece from the note of its count', () => {
+    const found = { ...move('m', 1, '2026-12-22T10:00:00Z', 'stock_count', ''), note: 'Found in shop, batch 1' };
+    const plain = { ...move('l', 1, '2026-12-22T10:00:00Z', 'stock_count', ''), note: 'جرد' };
+    const ledger = readLedger([found, plain], [], (reference) => reference);
+    expect(ledger.others).toEqual([
+      { variant_id: 'm', on: '2026-12-22', quantity: 1, batch: 1 },
+      { variant_id: 'l', on: '2026-12-22', quantity: 1 },
+    ]);
   });
 
   it('finds a Shopify order by its Shopify id, and keeps the order day when the ledger is silent', () => {

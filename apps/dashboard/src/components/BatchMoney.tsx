@@ -50,10 +50,10 @@ async function load(products: MoneyProduct[]): Promise<MoneyBatch[]> {
 
   const [received, lines, returned] = await Promise.all([
     // The whole ledger: what came from the factory, and when each piece left the shelf.
-    fetchAll<{ variant_id: string; quantity_delta: number; reason: string; reference_type: string | null; reference_id: string | null; created_at: string }>((a, b) =>
+    fetchAll<{ variant_id: string; quantity_delta: number; reason: string; reference_type: string | null; reference_id: string | null; note: string | null; created_at: string }>((a, b) =>
       supabase
         .from('stock_movements')
-        .select('variant_id, quantity_delta, reason, reference_type, reference_id, created_at')
+        .select('variant_id, quantity_delta, reason, reference_type, reference_id, note, created_at')
         .in('variant_id', variantIds)
         .order('created_at')
         .order('id')
