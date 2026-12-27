@@ -84,6 +84,8 @@ export function accountantMessage(
   t: (key: string) => string,
   goods?: number,
   statements?: MessageStatement[],
+  /** Other words for the closing lines, where the message is not one courier's transfer. */
+  labels?: { net?: string; afterRefunds?: string },
 ): string {
   const n = (value: number) => PLAIN_NUMBER.format(cents(value));
   const out: string[] = [];
@@ -216,11 +218,11 @@ export function accountantMessage(
     out.push(RULE);
   }
 
-  out.push(`${t('settlements.netLine')} = ${n(net)}`);
+  out.push(`${labels?.net ?? t('settlements.netLine')} = ${n(net)}`);
   if (refundsPaid !== 0) {
     out.push(`${t('settlements.refundsPaid')} = ${n(refundsPaid)}`);
     out.push(RULE);
-    out.push(`${t('settlements.afterRefunds')} = ${n(net - refundsPaid)}`);
+    out.push(`${labels?.afterRefunds ?? t('settlements.afterRefunds')} = ${n(net - refundsPaid)}`);
   }
   return out.join('\n');
 }

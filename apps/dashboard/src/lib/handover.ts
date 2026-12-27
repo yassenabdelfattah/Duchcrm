@@ -1,0 +1,147 @@
+/**
+ * A handover to the accountant: the money that came in and is handed over
+ * together (the owner, 2026-12-27). Courier statements keep their own
+ * arithmetic; this lays the rest beside them - shop sales, orders collected
+ * another way, shipping paid in advance, refunds - so one message says all
+ * of it, each piece once, and ends on what is handed over.
+ */
+
+import { toPiastres } from '@duch/shared';
+import type { MessageLine, MessageProduct, MessageStatement } from './accountantMessage';
+
+/** One row of money in: v_handover_open, or handover_items. */
+export interface HandoverItem {
+  source: string;
+  ref_id: string;
+  order_id: string | null;
+  label: string | null;
+  received_on: string;
+  amount_egp: number;
+  customer_name?: string | null;
+}
+
+/** Orders whose money did not come on a courier statement. */
+export const ORDER_SOURCES = ['shop', 'own_driver', 'courier_by_hand', 'paid_before_shipping'];
+/** The order the sources are listed in. */
+export const HANDOVER_SOURCES = ['courier_transfer', ...ORDER_SOURCES, 'shipping_advance', 'refund'];
+
+export const itemKey = (item: Pick<HandoverItem, 'source' | 'ref_id'>) => `${item.source}:${item.ref_id}`;
+
+export interface HandoverDetails {
+  /** Each statement: its reference and what it transferred. */
+  statements: { id: string; reference: string | null; net_egp: number; goods_egp: number }[];
+  /** The statements' lines, with settlement_id. */
+  lines: (MessageLine & { settlement_id: string })[];
+  /** The statements' products, with settlement_id. */
+  statementProducts: (MessageProduct & { settlement_id: string })[];
+  /** v_order_products: the pieces of orders paid another way. */
+  orderProducts: (MessageProduct & { order_id: string })[];
+  /** v_return_refund_products: the pieces of refunds. */
+  refundProducts: (MessageProduct & { return_id: string })[];
+}
+
+export interface HandoverMessageInput {
+  products: MessageProduct[];
+  lines: MessageLine[];
+  goods: number;
+  statements: MessageStatement[];
+  total: number;
+  moneyIn: number;
+  refunds: number;
+}
+
+const adjustment = (note: string, amount: number): MessageLine => ({
+  outcome: 'adjustment',
+  tracking_number: null,
+  order_number: null,
+  // An addition is a charge with a minus: money collected with no fee.
+  collected_egp: amount > 0 ? amount : 0,
+  fee_egp: amount < 0 ? -amount : 0,
+  net_egp: amount,
+  note,
+});
+
+/**
+ * What the accountant message needs for the rows picked. `label` names a
+ * source, and the lines this adds that no statement has.
+ */
+export function handoverMessageInput(
+  picked: HandoverItem[],
+  details: HandoverDetails,
+  label: (key: string) => string,
+): HandoverMessageInput {
+  const products: MessageProduct[] = [];
+  const lines: MessageLine[] = [];
+  const statements: MessageStatement[] = [];
+  let goods = 0;
+
+  // The statements, as they print on their own - but for the pieces of a
+  // refund placed on one: a refund is a row of its own here, with its money.
+  const statementIds = new Set(picked.filter((item) => item.source === 'courier_transfer').map((item) => item.ref_id));
+  for (const statement of details.statements) {
+    if (!statementIds.has(statement.id)) continue;
+    statements.push({ reference: statement.reference, net_egp: Number(statement.net_egp) });
+    goods += Number(statement.goods_egp);
+  }
+  for (const line of details.lines) if (statementIds.has(line.settlement_id)) lines.push(line);
+  for (const product of details.statementProducts) {
+    if (statementIds.has(product.settlement_id) && !product.refunded_back) products.push(product);
+  }
+
+  // Orders paid another way: their pieces at what was paid for them, and
+  // whatever came with them on top - shipping - as an addition per source.
+  for (const source of ORDER_SOURCES) {
+    const items = picked.filter((item) => item.source === source);
+    if (items.length === 0) continue;
+    let sourceTotal = 0;
+    let sourceGoods = 0;
+    for (const item of items) {
+      sourceTotal += Number(item.amount_egp);
+      const own = details.orderProducts.filter((product) => product.order_id === item.order_id);
+      const orderGoods = own.reduce((sum, product) => sum + Number(product.total_egp), 0);
+      sourceGoods += orderGoods;
+      // A piece an exchange brought back is simply off the products here.
+      for (const product of own) products.push({ title: product.title, quantity: product.quantity, total_egp: product.total_egp });
+      lines.push({
+        outcome: 'delivered',
+        tracking_number: null,
+        order_number: item.label,
+        collected_egp: orderGoods,
+        fee_egp: 0,
+        net_egp: orderGoods,
+        note: null,
+      });
+    }
+    goods += sourceGoods;
+    const onTop = toPiastres(sourceTotal - sourceGoods);
+    if (onTop !== 0) lines.push(adjustment(`${label('shippingWith')} ${label(source)}`, onTop));
+    statements.push({ reference: label(source), net_egp: toPiastres(sourceTotal) });
+  }
+
+  const advances = picked.filter((item) => item.source === 'shipping_advance');
+  if (advances.length > 0) {
+    const total = toPiastres(advances.reduce((sum, item) => sum + Number(item.amount_egp), 0));
+    lines.push(adjustment(label('shipping_advance'), total));
+    statements.push({ reference: label('shipping_advance'), net_egp: total });
+  }
+
+  // Refunds: the pieces come off the products, worth what was paid back.
+  // Money paid back with no piece behind it - an exchange's leftover - is a
+  // deduction of its own.
+  let refunds = 0;
+  let withoutPieces = 0;
+  for (const item of picked.filter((row) => row.source === 'refund')) {
+    const paidBack = -Number(item.amount_egp);
+    refunds += paidBack;
+    const own = details.refundProducts.filter((product) => product.return_id === item.ref_id);
+    for (const product of own) {
+      products.push({ title: product.title, quantity: product.quantity, total_egp: product.total_egp, refunded_back: true });
+    }
+    withoutPieces += paidBack + own.reduce((sum, product) => sum + Number(product.total_egp), 0);
+  }
+  if (toPiastres(withoutPieces) !== 0) lines.push(adjustment(label('refundNoPiece'), -toPiastres(withoutPieces)));
+
+  const total = toPiastres(picked.reduce((sum, item) => sum + Number(item.amount_egp), 0));
+  refunds = toPiastres(refunds);
+  return { products, lines, goods: toPiastres(goods), statements, total, moneyIn: toPiastres(total + refunds), refunds };
+}

@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import ar from '../apps/dashboard/src/i18n/ar.json';
+import { accountantMessage } from '../apps/dashboard/src/lib/accountantMessage';
+import { handoverMessageInput, type HandoverDetails, type HandoverItem } from '../apps/dashboard/src/lib/handover';
+
+const t = (key: string) =>
+  key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], ar) as string;
+const label = (key: string) => ({ shop: 'المحل', shipping_advance: 'شحن مقدم', shippingWith: 'شحن مع', refundNoPiece: 'فرق استبدال' })[key] ?? key;
+
+const item = (source: string, ref: string, amount: number, order: string | null = null): HandoverItem => ({
+  source,
+  ref_id: ref,
+  order_id: order,
+  label: ref,
+  received_on: '2026-12-10',
+  amount_egp: amount,
+});
+
+// One statement: two jackets delivered for 3,000 of goods, 80 shipping each
+// collected at the door and charged back. One shop sale of a 700 jacket. One
+// order paid before shipping, 1,500 and 95 shipping. 70 of shipping paid in
+// advance. A 1,500 jacket refunded, and 20 handed back on an exchange.
+const details: HandoverDetails = {
+  statements: [{ id: 's1', reference: 'CSHP--1', net_egp: 3000, goods_egp: 3000 }],
+  lines: [
+    { settlement_id: 's1', outcome: 'delivered', tracking_number: 'A', order_number: '#1', collected_egp: 1580, fee_egp: 80, net_egp: 1500, note: null, customer_shipping_egp: 80 },
+    { settlement_id: 's1', outcome: 'delivered', tracking_number: 'B', order_number: '#2', collected_egp: 1580, fee_egp: 80, net_egp: 1500, note: null, customer_shipping_egp: 80 },
+  ],
+  statementProducts: [
+    { settlement_id: 's1', title: 'Grey Puffer Jacket', quantity: 2, total_egp: 3000 },
+    // A refund placed on the statement: here it is the refund's own row.
+    { settlement_id: 's1', title: 'Grey Puffer Jacket', quantity: -1, total_egp: -1500, refunded_back: true },
+  ],
+  orderProducts: [
+    { order_id: 'o1', title: 'Leather Jacket', quantity: 1, total_egp: 700 },
+    { order_id: 'o2', title: 'Grey Puffer Jacket', quantity: 1, total_egp: 1500 },
+  ],
+  refundProducts: [{ return_id: 'r1', title: 'Grey Puffer Jacket', quantity: -1, total_egp: -1500 }],
+};
+
+const everything = [
+  item('courier_transfer', 's1', 3000),
+  item('shop', 'o1', 700, 'o1'),
+  item('paid_before_shipping', 'o2', 1595, 'o2'),
+  item('shipping_advance', 'o9', 70, 'o9'),
+  item('refund', 'r1', -1500),
+  item('refund', 'o7', -20, 'o7'),
+];
+
+describe('handoverMessageInput', () => {
+  it('adds up to what is handed over', () => {
+    const input = handoverMessageInput(everything, details, label);
+    expect(input.total).toBe(3845);
+    expect(input.moneyIn).toBe(5365);
+    expect(input.refunds).toBe(1520);
+  });
+
+  it('counts each piece once, a refunded piece off the products', () => {
+    const input = handoverMessageInput(everything, details, label);
+    const pieces = input.products.reduce((sum, product) => sum + Number(product.quantity), 0);
+    // Two on the statement, one in the shop, one paid before shipping, one refunded.
+    expect(pieces).toBe(3);
+  });
+
+  it('writes one message that ends on the handover total, with nothing left unexplained', () => {
+    const input = handoverMessageInput(everything, details, label);
+    const message = accountantMessage(input.products, input.lines, t, input.goods, input.statements, {
+      net: 'اجمالي الوارد',
+      afterRefunds: 'صافي التوريد',
+    });
+    expect(message).toBe(
+      [
+        'CSHP--1 = 3,000',
+        'المحل = 700',
+        'paid_before_shipping = 1,595',
+        'شحن مقدم = 70',
+        '--------------------',
+        'Grey Puffer Jacket * 2 = 3,000',
+        '--------------------',
+        'Leather Jacket * 1 = 700',
+        '--------------------',
+        'اجمالي المنتجات = 3,700',
+        '--------------------',
+        'إضافات',
+        'شحن مع paid_before_shipping = 95',
+        'شحن مقدم = 70',
+        '--------------------',
+        'اجمالي الإضافات = 165',
+        '--------------------',
+        'خصومات',
+        'فرق استبدال = 20',
+        '--------------------',
+        'اجمالي الخصومات = 20',
+        '--------------------',
+        'اجمالي الوارد = 5,345',
+        'مرتجعات مدفوعة للعملاء = 1,500',
+        '--------------------',
+        'صافي التوريد = 3,845',
+      ].join('\n'),
+    );
+  });
+
+  it('leaves out what is not picked', () => {
+    const input = handoverMessageInput([item('shop', 'o1', 700, 'o1')], details, label);
+    expect(input.total).toBe(700);
+    expect(input.products).toEqual([{ title: 'Leather Jacket', quantity: 1, total_egp: 700 }]);
+    expect(input.statements).toEqual([{ reference: 'المحل', net_egp: 700 }]);
+  });
+});
