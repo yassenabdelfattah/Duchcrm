@@ -88,13 +88,16 @@ export function accountantMessage(
    * Other words for the closing lines, where the message is not one courier's
    * transfer. `funded` is the owner's handover (2026-12-27): an offer's gifts
    * are paid from the gift fund and the shipping the courier charged is
-   * covered by us, so neither is taken off - the message ends on all of it,
-   * then says how much of it is cash, the gift fund and shipping.
+   * covered by us, so neither is taken off. It reads as one of his statements
+   * always did (2026-12-28): the products, each piece that is sold and closed
+   * - a piece refunded is simply not among them - what was added, what was
+   * taken off with charges of one name as one line, and one figure at the
+   * end. The accountant needs nothing else.
    */
   labels?: {
     net?: string;
     afterRefunds?: string;
-    funded?: { cash: string; giftFund: string; shipping: string };
+    funded?: boolean;
     extraGifts?: { offer: string; amount: number }[];
   },
 ): string {
@@ -225,8 +228,14 @@ export function accountantMessage(
   // shipping than Accurate charged, a parcel collected for a little more - is
   // an addition in its own block, not a deduction with a minus: "زيادة شحن =
   // -10" under خصومات read as wrong (the owner, 2026-11-04).
-  const additions = charges.filter((charge) => charge.amount < 0).map((charge) => ({ ...charge, amount: -charge.amount }));
-  const deductions = charges.filter((charge) => charge.amount >= 0);
+  // On a handover, charges of one name are one line: eight statements' transfer fees are one fee to him.
+  const listedCharges = funded
+    ? [...charges.reduce((byLabel, charge) => byLabel.set(charge.label, (byLabel.get(charge.label) ?? 0) + charge.amount), new Map<string, number>())]
+        .map(([label, amount]) => ({ label, amount: cents(amount) }))
+        .filter((charge) => charge.amount !== 0)
+    : charges;
+  const additions = listedCharges.filter((charge) => charge.amount < 0).map((charge) => ({ ...charge, amount: -charge.amount }));
+  const deductions = listedCharges.filter((charge) => charge.amount >= 0);
 
   for (const [block, heading, totalLabel] of [
     [additions, 'settlements.additions', 'settlements.totalAdditions'],
@@ -240,19 +249,16 @@ export function accountantMessage(
     out.push(RULE);
   }
 
-  out.push(`${labels?.net ?? t('settlements.netLine')} = ${n(net + putIn)}`);
+  if (funded) {
+    // The refunded pieces are already off the products: the figure is what is left.
+    out.push(`${labels?.afterRefunds ?? labels?.net ?? t('settlements.netLine')} = ${n(net + putIn - refundsPaid)}`);
+    return out.join('\n');
+  }
+  out.push(`${labels?.net ?? t('settlements.netLine')} = ${n(net)}`);
   if (refundsPaid !== 0) {
     out.push(`${t('settlements.refundsPaid')} = ${n(refundsPaid)}`);
     out.push(RULE);
-    out.push(`${labels?.afterRefunds ?? t('settlements.afterRefunds')} = ${n(net + putIn - refundsPaid)}`);
-  }
-  if (funded) {
-    out.push(RULE);
-    out.push(`${funded.cash} = ${n(net - refundsPaid)}`);
-    for (const [offer, value] of giftsByOffer) {
-      if (cents(value) !== 0) out.push(`${funded.giftFund} ${offer} = ${n(value)}`);
-    }
-    if (shippingCovered !== 0) out.push(`${funded.shipping} = ${n(shippingCovered)}`);
+    out.push(`${labels?.afterRefunds ?? t('settlements.afterRefunds')} = ${n(net - refundsPaid)}`);
   }
   return out.join('\n');
 }
