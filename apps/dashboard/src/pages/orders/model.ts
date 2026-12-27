@@ -49,6 +49,8 @@ export interface OrderRow {
   shipment_status: string | null;
   /** What the parcel's label asks the customer for; 0 when paid before it left. */
   cod_amount_egp: number | null;
+  /** Of the shipping, what the customer paid in advance by Instapay. */
+  shipping_prepaid_egp?: number | null;
   handed_over_at: string | null;
   delivered_at: string | null;
   items: OrderItem[];
@@ -302,6 +304,15 @@ export function nextStep(
  */
 export const payable = (row: Pick<OrderRow, 'total_egp' | 'shipping_egp' | 'returned_off_egp'>) =>
   Number(row.total_egp) + Number(row.shipping_egp) - Number(row.returned_off_egp ?? 0);
+
+/** Of the shipping, what was paid in advance: never more than the shipping. */
+export const shippingPrepaid = (row: Pick<OrderRow, 'shipping_egp' | 'shipping_prepaid_egp'>) =>
+  Math.min(Number(row.shipping_prepaid_egp ?? 0), Number(row.shipping_egp));
+
+/** What is still to pay: at the door, or on a tab. */
+export const stillToPay = (
+  row: Pick<OrderRow, 'total_egp' | 'shipping_egp' | 'returned_off_egp' | 'shipping_prepaid_egp'>,
+) => payable(row) - shippingPrepaid(row);
 
 // --- Where an order is now --------------------------------------------------------
 

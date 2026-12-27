@@ -7,11 +7,14 @@ import { useLocale } from '../../i18n';
 import { Badge, Button, Code, StatusPill } from '../../components/ui';
 import { CustomerSignals, type CustomerSignalsData } from '../../components/CustomerSignals';
 import { OrderGifts } from './OrderGifts';
+import { ShippingAdvance } from './ShippingAdvance';
 import {
   RETURNABLE,
   courierName,
   isClosed,
   payable,
+  shippingPrepaid,
+  stillToPay,
   stepsFor,
   type OrderRow,
   type Permissions,
@@ -37,6 +40,7 @@ export function OrderDetails({
   onExchange,
   onEditTracking,
   onUnfulfill,
+  onChanged,
 }: {
   row: OrderRow;
   busy: boolean;
@@ -52,6 +56,7 @@ export function OrderDetails({
   onExchange: () => void;
   onEditTracking: () => void;
   onUnfulfill: () => void;
+  onChanged: () => void;
 }) {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
@@ -171,6 +176,8 @@ export function OrderDetails({
 
       <OrderGifts row={row} mayEdit={perms.mayEdit} />
 
+      {cancelled ? null : <ShippingAdvance row={row} mayEdit={perms.mayEdit} onChanged={onChanged} />}
+
       {/* What they took. */}
       <ul className="divide-y divide-duch-line rounded-lg bg-white text-sm ring-1 ring-duch-line">
         {row.items.map((item, index) => (
@@ -217,6 +224,11 @@ export function OrderDetails({
           <span className="font-bold text-duch-ink">
             {t('sale.total')} {formatEGP(payable(row), locale)}
           </span>
+          {shippingPrepaid(row) > 0 ? (
+            <span className="font-bold text-duch-ink">
+              {t('advance.toCollect')} {formatEGP(stillToPay(row), locale)}
+            </span>
+          ) : null}
         </li>
       </ul>
 

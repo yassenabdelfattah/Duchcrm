@@ -616,7 +616,9 @@
       "deliveryUndone": "Delivery undone",
       "partialDelivery": "Delivered in part: {{kept}} taken, {{back}} coming back",
       "trackingCorrected": "Shipment number changed from {{from}} to {{to}}",
-      "unfulfilled": "Unshipped, back in the packing queue (parcel {{tracking}})"
+      "unfulfilled": "Unshipped, back in the packing queue (parcel {{tracking}})",
+      "shippingPrepaid": "Shipping paid in advance: {{amount}}",
+      "shippingPrepaidRemoved": "Advance on shipping removed"
     },
     "step": {
       "sold": "Sold",
@@ -1071,7 +1073,8 @@
           "shop": "The shop and transfers",
           "paid_before_shipping": "Paid before shipping",
           "courier_by_hand": "Marked paid by hand, no statement",
-          "refund": "Paid back to customers"
+          "refund": "Paid back to customers",
+          "shipping_advance": "Shipping paid in advance (Instapay)"
         },
         "totalIn": "Net in",
         "inHelp": "What actually arrived in this period: Accurate’s transfers on the day received, from reviewed statements (after their fees), and every other order on the day it was marked paid, less refunds. Nothing is counted twice.",
@@ -1179,7 +1182,8 @@
       "return_refunded": "Return paid back to the customer",
       "ship_to_edited": "Shipping details changed",
       "delivery_undone": "Delivery undone",
-      "partial_delivery": "Delivered in part"
+      "partial_delivery": "Delivered in part",
+      "shipping_prepaid": "Shipping paid in advance"
     },
     "note": {
       "customer": "Customer asked",
@@ -2014,5 +2018,20 @@
     "restLess": "{{made}} pieces from the factory, {{counted}} above: {{count}} went in stock counts or were taken out of stock (gifts, samples, factory).",
     "restMore": "{{counted}} pieces above, {{count}} more than the {{made}} from the factory: extra pieces found in stock counts.",
     "how": "Still moving = sold and the money isn't with us yet (to ship, on the way, waiting for the courier, or coming back). Exchanges count as paid when the first order was paid."
+  },
+  "advance": {
+    "add": "Shipping paid in advance",
+    "change": "Change the advance",
+    "remove": "Not paid in advance",
+    "title": "Shipping paid in advance · {{order}}",
+    "help": "What the customer already sent by Instapay for shipping. The courier collects the rest. Shipping on this order is {{amount}}.",
+    "amount": "Paid in advance",
+    "paid": "Shipping paid in advance by Instapay: {{amount}}",
+    "toCollect": "Still to collect",
+    "saved": "Advance recorded.",
+    "removed": "Advance removed.",
+    "overShipping": "The advance cannot be more than the shipping, {{amount}}.",
+    "alreadyShipped": "The parcel has already left with its amount on the label.",
+    "notCashOnDelivery": "This order is not paid at the door."
   }
 }
