@@ -20,6 +20,7 @@ import { InstallBanner } from '../components/InstallApp';
 import { OfferAlert } from '../components/OfferAlert';
 import { Badge, Card, Code, Spinner, cx, type StatusTone } from '../components/ui';
 import type { StaffIdentity } from '../providers/authProvider';
+import { stillToPay } from './orders/model';
 
 /**
  * The home screen: what needs doing now, for whoever opened it.
@@ -108,7 +109,7 @@ export function Dashboard() {
         seesDrivers
           ? supabase
               .from('v_order_list')
-              .select('total_egp, shipping_egp, payment_method, payment_status')
+              .select('total_egp, shipping_egp, shipping_prepaid_egp, payment_method, payment_status')
               .eq('stage', 'on_the_road')
               .eq('courier', 'own')
               .limit(500)
@@ -116,7 +117,7 @@ export function Dashboard() {
         seesOrders
           ? supabase
               .from('v_order_list')
-              .select('total_egp, shipping_egp, returned_off_egp')
+              .select('total_egp, shipping_egp, returned_off_egp, shipping_prepaid_egp')
               .eq('stage', 'delivered')
               .eq('payment_status', 'pending')
               .limit(2000)
@@ -185,12 +186,15 @@ export function Dashboard() {
           tone: 'back',
         });
 
-        const owedRows = (owed.data ?? []) as Array<{ total_egp: number; shipping_egp: number; returned_off_egp: number }>;
-        // Less pieces that came back unpaid for: refused at the door, or off a tab.
-        const owedSum = owedRows.reduce(
-          (sum, row) => sum + Number(row.total_egp) + Number(row.shipping_egp) - Number(row.returned_off_egp ?? 0),
-          0,
-        );
+        const owedRows = (owed.data ?? []) as Array<{
+          total_egp: number;
+          shipping_egp: number;
+          returned_off_egp: number;
+          shipping_prepaid_egp: number | null;
+        }>;
+        // Less pieces that came back unpaid for (refused at the door, or off
+        // a tab), and less the shipping already paid in advance.
+        const owedSum = owedRows.reduce((sum, row) => sum + stillToPay(row), 0);
         list.push({
           key: 'owed',
           icon: Banknote,
@@ -206,12 +210,13 @@ export function Dashboard() {
         const rows = (drivers.data ?? []) as Array<{
           total_egp: number;
           shipping_egp: number;
+          shipping_prepaid_egp: number | null;
           payment_method: string | null;
           payment_status: string;
         }>;
         const cash = rows
           .filter((row) => row.payment_method === 'cod' && row.payment_status === 'pending')
-          .reduce((sum, row) => sum + Number(row.total_egp) + Number(row.shipping_egp), 0);
+          .reduce((sum, row) => sum + stillToPay({ ...row, returned_off_egp: 0 }), 0);
         list.push({
           key: 'drivers',
           icon: HandCoins,

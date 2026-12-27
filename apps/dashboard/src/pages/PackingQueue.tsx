@@ -61,6 +61,8 @@ interface QueueRow {
   shipment_id: string | null;
   tracking_number: string | null;
   cod_amount_egp: number | null;
+  /** Of the shipping, what the customer paid in advance by Instapay. */
+  shipping_prepaid_egp?: number | null;
   /** The person's record and the number's other names. */
   customer_signals: CustomerSignalsData | null;
   /** A replacement: what it was exchanged for, and the old piece to collect. */
@@ -299,7 +301,12 @@ export function PackingQueue() {
                 <div className="text-end">
                   <p className="tabular text-base font-extrabold">
                     {formatEGP(
-                      Number(row.cod_amount_egp ?? Number(row.total_egp) + Number(row.shipping_egp)),
+                      Number(
+                        row.cod_amount_egp ??
+                          Number(row.total_egp) +
+                            Number(row.shipping_egp) -
+                            Math.min(Number(row.shipping_prepaid_egp ?? 0), Number(row.shipping_egp)),
+                      ),
                       locale,
                     )}
                   </p>

@@ -78,6 +78,7 @@ export function logTitle(row: LogRow, t: T): string {
       case 'ship_to_edited':
       case 'delivery_undone':
       case 'partial_delivery':
+      case 'shipping_prepaid':
         return t(`log.what.${row.event_type}`);
       default:
         return row.event_type ?? row.action;

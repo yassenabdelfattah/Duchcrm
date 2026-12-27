@@ -610,7 +610,14 @@ const STATE_ORDER: Record<StockHealthRow['state'], number> = { out: 0, low: 1, s
 
 /** One transfer or payment that came in, or a refund paid back (negative) - v_report_money_in. */
 export interface MoneyInRow {
-  source: 'courier_transfer' | 'shop' | 'own_driver' | 'paid_before_shipping' | 'courier_by_hand' | 'refund';
+  source:
+    | 'courier_transfer'
+    | 'shop'
+    | 'own_driver'
+    | 'paid_before_shipping'
+    | 'shipping_advance'
+    | 'courier_by_hand'
+    | 'refund';
   received_on: string;
   ref_id: string;
   label: string | null;
@@ -637,6 +644,7 @@ export const MONEY_SOURCES: MoneyInRow['source'][] = [
   'own_driver',
   'shop',
   'paid_before_shipping',
+  'shipping_advance',
   'courier_by_hand',
   'refund',
 ];

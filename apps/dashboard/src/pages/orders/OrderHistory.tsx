@@ -40,6 +40,10 @@ function describeEvent(event: OrderEvent, t: Translate): string {
         : t('orders.history.paymentTo', { status: t(`paymentStatus.${event.to_payment ?? 'pending'}`) });
     case 'payment_reopened':
       return t('orders.history.reopened');
+    case 'shipping_prepaid':
+      return Number(event.details?.amount_egp) > 0
+        ? t('orders.history.shippingPrepaid', { amount: String(event.details?.amount_egp) })
+        : t('orders.history.shippingPrepaidRemoved');
     case 'items_edited':
       return event.details?.source === 'shopify'
         ? t('orders.history.itemsEditedShopify')

@@ -200,7 +200,7 @@ export function Orders() {
           ({ count }: { count: number | null }) => [key, count ?? 0] as const,
         ),
       ),
-      applyTab(supabase.from('v_order_list').select('total_egp, shipping_egp, returned_off_egp'), 'owed').limit(2000),
+      applyTab(supabase.from('v_order_list').select('total_egp, shipping_egp, returned_off_egp, shipping_prepaid_egp'), 'owed').limit(2000),
     ]).then((results) => {
       if (cancelled) return;
       const owed = results.pop() as {
@@ -297,6 +297,7 @@ export function Orders() {
       onCancel={() => setCancelling(row)}
       onEditTracking={() => setRetracking(row)}
       onUnfulfill={() => setUnshipping(row)}
+      onChanged={reload}
       onExchange={() => {
         setNotice(null);
         setExchanging(row);
