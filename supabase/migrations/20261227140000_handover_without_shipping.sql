@@ -20,10 +20,11 @@ select
   m.order_id,
   m.label,
   m.received_on,
-  (m.amount_egp
-     - case when m.source in ('own_driver', 'courier_by_hand')
-            then greatest(coalesce(o.shipping_egp, 0) - coalesce(o.shipping_prepaid_egp, 0), 0)
-            else 0 end)::numeric(12, 2) as amount_egp,
+  -- Not cast: the column keeps the type it had, which a view cannot change.
+  m.amount_egp
+    - case when m.source in ('own_driver', 'courier_by_hand')
+           then greatest(coalesce(o.shipping_egp, 0) - coalesce(o.shipping_prepaid_egp, 0), 0)
+           else 0 end as amount_egp,
   coalesce(o.ship_name, c.full_name) as customer_name
 from public.v_report_money_in m
 left join public.orders o on o.id = m.order_id
