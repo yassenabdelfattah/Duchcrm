@@ -10,7 +10,7 @@
 -- piece_batch goes by the day a piece left: on or after a batch's first day,
 -- it is that batch's. Now, when a stock count found pieces of the size and
 -- its note names their batch ("batch 1", "دفعة 1"), the next pieces of that
--- size to leave - as many as were found - are of the batch it named. The
+-- size to leave on orders - as many as were found - are of the batch it named. The
 -- Batch money screen already reads such a note the same way.
 --
 -- Nothing is stored or changed.
@@ -36,16 +36,30 @@ as $$
   ),
   named as (
     -- The find still being sold from on that day: no more pieces of the size
-    -- have left for orders since it than it found.
+    -- have left on orders since it than it found. An order cancelled since
+    -- took none.
     select f.batch
       from found f
-     where (select coalesce(-sum(x.quantity_delta), 0)
-              from public.stock_movements x
-             where x.variant_id = p_variant_id
-               and x.created_at > f.at
-               and (x.created_at at time zone 'Africa/Cairo')::date <= p_on
-               and x.quantity_delta < 0
-               and x.reference_type in ('order', 'shopify_order', 'shopify_order_edit')) <= f.pieces
+     where (select coalesce(sum(li.quantity), 0)
+              from public.order_line_items li
+              join public.orders o on o.id = li.order_id
+              cross join lateral (
+                select coalesce(
+                  (select max(m.created_at)
+                     from public.stock_movements m
+                    where m.variant_id = li.variant_id
+                      and m.quantity_delta < 0
+                      and ((m.reference_type = 'order' and m.reference_id = o.id::text)
+                        or (m.reference_type in ('shopify_order', 'shopify_order_edit')
+                            and o.shopify_order_id is not null
+                            and m.reference_id = o.shopify_order_id::text))),
+                  o.created_at) as at
+              ) l
+             where li.variant_id = p_variant_id
+               and o.cancelled_at is null
+               and o.fulfillment_status <> 'cancelled'
+               and l.at > f.at
+               and (l.at at time zone 'Africa/Cairo')::date <= p_on) <= f.pieces
      order by f.at desc
      limit 1
   ),
