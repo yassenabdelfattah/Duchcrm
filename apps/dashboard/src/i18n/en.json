@@ -1438,7 +1438,9 @@
     "markRefunded": "Paid back",
     "refunded": "{{amount}} paid back to the customer",
     "checkInNote": "An exchanged piece from order {{original}} (replacement {{replacement}}). It goes back into stock; the original order stays as it was.",
-    "doneRefundShop": "Exchanged: new order {{orderNumber}} - hand {{amount}} back to the customer now."
+    "doneRefundShop": "Exchanged: new order {{orderNumber}} - hand {{amount}} back to the customer now.",
+    "replacementBack": "The replacement {{orderNumber}} came back",
+    "refundInstead": "Give the money back instead"
   },
   "reportsPage": {
     "tab": {

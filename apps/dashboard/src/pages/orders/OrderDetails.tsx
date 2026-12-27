@@ -267,6 +267,9 @@ export function OrderDetails({
         </p>
       ) : null}
 
+      {/* An exchange whose replacement came back: the money instead. */}
+      {perms.maySettle ? <RefusedExchange row={row} busy={busy} onSettle={onSettle} /> : null}
+
       {row.note ? (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <span className="font-bold">{t('orders.noteLabel')}: </span>
@@ -377,6 +380,68 @@ export function OrderDetails({
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The replacement of this order's exchange came back - refused at the door,
+ * or cancelled - after the old piece was checked in: the customer can have
+ * the old piece's money back instead (the owner, 2026-12-27, #1658).
+ */
+function RefusedExchange({
+  row,
+  busy,
+  onSettle,
+}: {
+  row: OrderRow;
+  busy: boolean;
+  onSettle: (rpc: SettleAction) => void;
+}) {
+  const { t } = useLocale();
+  const [replacement, setReplacement] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data: exchanges } = await supabase
+        .from('returns')
+        .select('replacement_order_id')
+        .eq('order_id', row.id)
+        .eq('type', 'exchange')
+        .in('status', ['received', 'closed'])
+        .not('replacement_order_id', 'is', null);
+      const ids = (exchanges ?? []).map((r) => r.replacement_order_id as string);
+      if (ids.length === 0) {
+        if (!cancelled) setReplacement(null);
+        return;
+      }
+      const { data: orders } = await supabase
+        .from('orders')
+        .select('order_number')
+        .in('id', ids)
+        .in('fulfillment_status', ['return_in_transit', 'returned', 'delivery_failed', 'cancelled']);
+      if (!cancelled) setReplacement((orders?.[0]?.order_number as string | undefined) ?? null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [row.id, row.return_refund_owed_egp]);
+
+  if (!replacement) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <span className="flex-1 font-bold">
+        <bdi>{t('exchange.replacementBack', { orderNumber: replacement })}</bdi>
+      </span>
+      <Button
+        variant="secondary"
+        className="min-h-9 px-3 text-xs"
+        disabled={busy}
+        onClick={() => onSettle('refund_refused_exchange')}
+      >
+        {t('exchange.refundInstead')}
+      </Button>
     </div>
   );
 }

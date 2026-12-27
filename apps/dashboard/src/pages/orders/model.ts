@@ -82,7 +82,8 @@ export type SettleAction =
   | 'complete_own_delivery'
   | 'mark_courier_delivered'
   | 'mark_exchange_refunded'
-  | 'mark_return_refunded';
+  | 'mark_return_refunded'
+  | 'refund_refused_exchange';
 
 export type BulkAction = 'mark_order_paid' | 'mark_courier_delivered';
 

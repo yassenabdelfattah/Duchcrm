@@ -1438,7 +1438,9 @@
     "markRefunded": "تم ردّ المبلغ",
     "refunded": "تم ردّ {{amount}} للعميل",
     "checkInNote": "قطعة مرتجعة من استبدال الطلب {{original}} (البديل {{replacement}}). تعود للمخزون، والطلب الأصلي يبقى كما هو.",
-    "doneRefundShop": "تم الاستبدال: الطلب الجديد {{orderNumber}} - ردّ {{amount}} للعميل الآن."
+    "doneRefundShop": "تم الاستبدال: الطلب الجديد {{orderNumber}} - ردّ {{amount}} للعميل الآن.",
+    "replacementBack": "البديل {{orderNumber}} رجع",
+    "refundInstead": "رد الفلوس بدل الاستبدال"
   },
   "reportsPage": {
     "tab": {
