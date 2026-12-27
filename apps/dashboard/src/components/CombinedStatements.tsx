@@ -6,7 +6,7 @@ import { accountantMessage } from '../lib/accountantMessage';
 import { copyText } from '../lib/clipboard';
 import { useLocale } from '../i18n';
 import { Badge, Button, ErrorNote, Spinner, cx } from './ui';
-import { productTitle, type Breakdown, type ProductRow, type StatementLine } from './AccountantSummary';
+import { backMarker, productTitle, type Breakdown, type ProductRow, type StatementLine } from './AccountantSummary';
 
 /**
  * Several statements printed as one (the owner, 2026-11-22): the accountant
@@ -98,8 +98,8 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
     for (const p of products) {
       const title = productTitle(p, t);
       // The pieces an exchange brought back keep a row of their own.
-      const key = `${title}\u0000${Number(p.unit_price_egp)}\u0000${p.exchanged_back ? 1 : 0}`;
-      const row = rows.get(key) ?? { title, unit_price_egp: Number(p.unit_price_egp), quantity: 0, total_egp: 0, gift_offer: p.gift_offer ?? null, exchanged_back: Boolean(p.exchanged_back) };
+      const key = `${title}\u0000${Number(p.unit_price_egp)}\u0000${p.exchanged_back ? 1 : 0}${p.refunded_back ? 1 : 0}`;
+      const row = rows.get(key) ?? { title, unit_price_egp: Number(p.unit_price_egp), quantity: 0, total_egp: 0, gift_offer: p.gift_offer ?? null, exchanged_back: Boolean(p.exchanged_back), refunded_back: Boolean(p.refunded_back) };
       row.quantity += Number(p.quantity);
       row.total_egp = sumMoney([row.total_egp, Number(p.total_egp)]);
       rows.set(key, row);
@@ -266,9 +266,9 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
                 </thead>
                 <tbody className="divide-y divide-duch-line">
                   {merged.map((p) => (
-                    <tr key={`${p.title}:${p.unit_price_egp}:${p.exchanged_back ? 1 : 0}`}>
+                    <tr key={`${p.title}:${p.unit_price_egp}:${p.exchanged_back ? 1 : 0}${p.refunded_back ? 1 : 0}`}>
                       <td className="py-2 font-semibold">
-                        <bdi>{p.exchanged_back ? `${p.title} · ${t('settlements.exchangedBack')}` : p.title}</bdi>
+                        <bdi>{backMarker(p, t) ? `${p.title} · ${backMarker(p, t)}` : p.title}</bdi>
                       </td>
                       <td className="tabular py-2 text-center font-bold">{p.quantity}</td>
                       <td className="tabular py-2 text-end">{money(p.unit_price_egp)}</td>

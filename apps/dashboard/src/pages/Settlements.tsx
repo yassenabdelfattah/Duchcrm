@@ -30,6 +30,7 @@ import {
   type StatementLine,
 } from '../components/AccountantSummary';
 import { CombinedStatements } from '../components/CombinedStatements';
+import { StatementRefunds } from '../components/StatementRefunds';
 
 interface ParcelPreview {
   found: boolean;
@@ -1242,6 +1243,8 @@ function SettlementDetail({
           <p className="no-print text-xs text-stone-500">{t('settlements.cannotReview')}</p>
         ) : null}
       </Card>
+
+      <StatementRefunds settlementId={settlementId} onChanged={() => void load()} />
 
       {lines.length > 0 ? (
         <AccountantSummary
