@@ -2056,8 +2056,8 @@
     "titleClosed": "Handover {{number}}",
     "openBadge": "Open",
     "closedBadge": "Closed",
-    "help": "Everything that came in since the last handover: confirmed courier statements, shop sales, orders collected another way, shipping paid in advance, and refunds paid. Untick what is not in this bulk. A draft statement is not here until it is confirmed.",
-    "moneyIn": "Money in",
+    "help": "Everything that came in since the last handover: confirmed courier statements, shop sales, orders collected another way, shipping paid in advance, and refunds paid. Offer gifts are paid from the gift fund and the courier's shipping is covered by us, so both are added beside the cash, not taken off. Untick what is not in this bulk. A draft statement is not here until it is confirmed.",
+    "moneyIn": "All of it",
     "toHandOver": "To hand over",
     "nothing": "Nothing is waiting to be handed over.",
     "products": "Products, each piece once",
@@ -2086,6 +2086,10 @@
       "paid_before_shipping": "Paid before shipping",
       "shipping_advance": "Shipping paid in advance (Instapay)",
       "refund": "Refunds paid to customers"
-    }
+    },
+    "cash": "Of it, cash",
+    "cashIn": "Cash in",
+    "giftFund": "From the gift fund",
+    "shippingCovered": "Courier shipping we cover"
   }
 }

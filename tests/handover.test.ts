@@ -100,10 +100,61 @@ describe('handoverMessageInput', () => {
     );
   });
 
+  it('adds what the gift fund and the courier shipping put in beside the cash', () => {
+    // A statement with a 1,500 jacket sold and a 700 jacket given under an
+    // offer, the courier charging 100 where the customer paid 80; and a shop
+    // sale of a 700 jacket at 600, the 100 off under the same offer.
+    const funded: HandoverDetails = {
+      statements: [{ id: 's1', reference: 'CSHP--1', net_egp: 1480, goods_egp: 1500 }],
+      lines: [
+        { settlement_id: 's1', outcome: 'delivered', tracking_number: 'A', order_number: '#1', collected_egp: 1580, fee_egp: 100, net_egp: 1480, note: null, customer_shipping_egp: 80 },
+      ],
+      statementProducts: [
+        { settlement_id: 's1', title: 'Grey Puffer Jacket', quantity: 1, total_egp: 1500 },
+        { settlement_id: 's1', title: 'Leather Jacket · هدية', quantity: 1, total_egp: 700, gift_offer: 'Winter' },
+      ],
+      orderProducts: [{ order_id: 'o1', title: 'Leather Jacket', quantity: 1, total_egp: 600, list_total_egp: 700 }],
+      orderGifts: [{ order_id: 'o1', offer_name: 'Winter', value_egp: 100 }],
+      refundProducts: [],
+    };
+    const input = handoverMessageInput([item('courier_transfer', 's1', 1480), item('shop', 'o1', 600, 'o1')], funded, label);
+    expect(input.total).toBe(2080);
+    expect(input.giftFund).toBe(800);
+    expect(input.shippingCovered).toBe(20);
+    expect(input.handedOver).toBe(2900);
+
+    const message = accountantMessage(input.products, input.lines, t, input.goods, input.statements, {
+      net: 'الاجمالي',
+      funded: { cash: 'منه نقدي', giftFund: 'من صندوق الهدايا', shipping: 'شحن ندفعه' },
+      extraGifts: input.extraGifts,
+    });
+    expect(message).toBe(
+      [
+        'CSHP--1 = 1,480',
+        'المحل = 600',
+        '--------------------',
+        'Grey Puffer Jacket * 1 = 1,500',
+        '--------------------',
+        'Leather Jacket · هدية * 1 = 700',
+        '--------------------',
+        'Leather Jacket * 1 = 700',
+        '--------------------',
+        'اجمالي المنتجات = 2,900',
+        '--------------------',
+        'الاجمالي = 2,900',
+        '--------------------',
+        'منه نقدي = 2,080',
+        'من صندوق الهدايا Winter = 800',
+        'شحن ندفعه = 20',
+      ].join('\n'),
+    );
+  });
+
   it('leaves out what is not picked', () => {
     const input = handoverMessageInput([item('shop', 'o1', 700, 'o1')], details, label);
     expect(input.total).toBe(700);
     expect(input.products).toEqual([{ title: 'Leather Jacket', quantity: 1, total_egp: 700 }]);
+    expect(input.handedOver).toBe(700);
     expect(input.statements).toEqual([{ reference: 'المحل', net_egp: 700 }]);
   });
 });

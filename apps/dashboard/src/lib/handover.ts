@@ -7,7 +7,7 @@
  */
 
 import { toPiastres } from '@duch/shared';
-import type { MessageLine, MessageProduct, MessageStatement } from './accountantMessage';
+import { putInBeside, type MessageLine, type MessageProduct, type MessageStatement } from './accountantMessage';
 
 /** One row of money in: v_handover_open, or handover_items. */
 export interface HandoverItem {
@@ -34,8 +34,10 @@ export interface HandoverDetails {
   lines: (MessageLine & { settlement_id: string })[];
   /** The statements' products, with settlement_id. */
   statementProducts: (MessageProduct & { settlement_id: string })[];
-  /** v_order_products: the pieces of orders paid another way. */
-  orderProducts: (MessageProduct & { order_id: string })[];
+  /** v_order_products: the pieces of orders paid another way; list_total_egp is at their price. */
+  orderProducts: (MessageProduct & { order_id: string; list_total_egp?: number | null })[];
+  /** v_offer_gifts: what an offer gave on those orders. */
+  orderGifts?: { order_id: string; offer_name: string; value_egp: number }[];
   /** v_return_refund_products: the pieces of refunds. */
   refundProducts: (MessageProduct & { return_id: string })[];
 }
@@ -45,9 +47,18 @@ export interface HandoverMessageInput {
   lines: MessageLine[];
   goods: number;
   statements: MessageStatement[];
+  /** The cash: what the rows brought in, refunds taken off. */
   total: number;
   moneyIn: number;
   refunds: number;
+  /** Offer gifts on orders paid another way, which no product row says. */
+  extraGifts: { offer: string; amount: number }[];
+  /** Put in beside the cash: from the gift fund, per offer and in all, and the shipping we cover. */
+  gifts: { offer: string; amount: number }[];
+  giftFund: number;
+  shippingCovered: number;
+  /** All that is handed over: the cash and what is put in beside it. */
+  handedOver: number;
 }
 
 const adjustment = (note: string, amount: number): MessageLine => ({
@@ -73,6 +84,7 @@ export function handoverMessageInput(
   const products: MessageProduct[] = [];
   const lines: MessageLine[] = [];
   const statements: MessageStatement[] = [];
+  const extraGifts = new Map<string, number>();
   let goods = 0;
 
   // The statements, as they print on their own - but for the pieces of a
@@ -98,10 +110,20 @@ export function handoverMessageInput(
     for (const item of items) {
       sourceTotal += Number(item.amount_egp);
       const own = details.orderProducts.filter((product) => product.order_id === item.order_id);
-      const orderGoods = own.reduce((sum, product) => sum + Number(product.total_egp), 0);
+      // Each piece's share of an order's discount is rounded: a piastre or
+      // two off the order's money is that, not shipping on top.
+      const shares = own.reduce((sum, product) => sum + Number(product.total_egp), 0);
+      const orderGoods = Math.abs(shares - Number(item.amount_egp)) < 0.05 ? Number(item.amount_egp) : shares;
       sourceGoods += orderGoods;
-      // A piece an exchange brought back is simply off the products here.
-      for (const product of own) products.push({ title: product.title, quantity: product.quantity, total_egp: product.total_egp });
+      // Listed at their price, as on a statement; a piece an exchange brought
+      // back is simply off the products here. What an offer gave on the order
+      // is named beside, so its gift pieces are not marked as gifts twice.
+      for (const product of own) {
+        products.push({ title: product.title, quantity: product.quantity, total_egp: Number(product.list_total_egp ?? product.total_egp) });
+      }
+      for (const gift of details.orderGifts ?? []) {
+        if (gift.order_id === item.order_id) extraGifts.set(gift.offer_name, (extraGifts.get(gift.offer_name) ?? 0) + Number(gift.value_egp));
+      }
       lines.push({
         outcome: 'delivered',
         tracking_number: null,
@@ -143,5 +165,20 @@ export function handoverMessageInput(
 
   const total = toPiastres(picked.reduce((sum, item) => sum + Number(item.amount_egp), 0));
   refunds = toPiastres(refunds);
-  return { products, lines, goods: toPiastres(goods), statements, total, moneyIn: toPiastres(total + refunds), refunds };
+  const named = [...extraGifts].map(([offer, amount]) => ({ offer, amount: toPiastres(amount) }));
+  const beside = putInBeside(products, lines, named);
+  return {
+    products,
+    lines,
+    goods: toPiastres(goods),
+    statements,
+    total,
+    moneyIn: toPiastres(total + refunds),
+    refunds,
+    extraGifts: named,
+    gifts: beside.gifts,
+    giftFund: beside.giftFund,
+    shippingCovered: beside.shipping,
+    handedOver: toPiastres(total + beside.giftFund + beside.shipping),
+  };
 }
