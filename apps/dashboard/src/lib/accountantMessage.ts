@@ -84,8 +84,19 @@ export function accountantMessage(
   t: (key: string) => string,
   goods?: number,
   statements?: MessageStatement[],
-  /** Other words for the closing lines, where the message is not one courier's transfer. */
-  labels?: { net?: string; afterRefunds?: string },
+  /**
+   * Other words for the closing lines, where the message is not one courier's
+   * transfer. `funded` is the owner's handover (2026-12-27): an offer's gifts
+   * are paid from the gift fund and the shipping the courier charged is
+   * covered by us, so neither is taken off - the message ends on all of it,
+   * then says how much of it is cash, the gift fund and shipping.
+   */
+  labels?: {
+    net?: string;
+    afterRefunds?: string;
+    funded?: { cash: string; giftFund: string; shipping: string };
+    extraGifts?: { offer: string; amount: number }[];
+  },
 ): string {
   const n = (value: number) => PLAIN_NUMBER.format(cents(value));
   const out: string[] = [];
@@ -117,6 +128,10 @@ export function accountantMessage(
   const giftsByOffer = new Map<string, number>();
   for (const p of products) {
     if (p.gift_offer) giftsByOffer.set(p.gift_offer, (giftsByOffer.get(p.gift_offer) ?? 0) + Number(p.total_egp));
+  }
+  // Gifts on orders that are not listed as gift pieces: an offer's discount on a shop sale.
+  for (const gift of labels?.extraGifts ?? []) {
+    giftsByOffer.set(gift.offer, (giftsByOffer.get(gift.offer) ?? 0) + Number(gift.amount));
   }
   const giftsTotal = [...giftsByOffer.values()].reduce((sum, value) => sum + value, 0);
 
@@ -171,12 +186,19 @@ export function accountantMessage(
     if (p.exchanged_back) exchangeCredits += Number(p.total_egp);
   }
 
+  const funded = labels?.funded;
+  const shippingCovered = cents(shippingFees + shippingDifference);
+  // Put in beside the cash, when the gift fund and we pay for these.
+  const putIn = funded ? cents(giftsTotal + shippingCovered) : 0;
+
   const charges = [
     { label: t('settlements.shippingLosses'), amount: cents(returnFees) },
-    { label: t('settlements.shippingFees'), amount: cents(shippingFees) },
+    ...(funded ? [] : [{ label: t('settlements.shippingFees'), amount: cents(shippingFees) }]),
     ...statementCharges,
-    ...[...giftsByOffer].map(([offer, value]) => ({ label: `${t('settlements.giftsOf')} ${offer}`, amount: cents(value) })),
-    { label: t('settlements.shippingGain'), amount: cents(shippingDifference) },
+    ...(funded
+      ? []
+      : [...giftsByOffer].map(([offer, value]) => ({ label: `${t('settlements.giftsOf')} ${offer}`, amount: cents(value) }))),
+    ...(funded ? [] : [{ label: t('settlements.shippingGain'), amount: cents(shippingDifference) }]),
     { label: t('settlements.exchangeOf'), amount: cents(exchangeCredits) },
   ].filter((charge) => charge.amount !== 0);
 
@@ -196,7 +218,7 @@ export function accountantMessage(
   // of the transfer are already off the products, so the products meet the
   // transfer less those.
   const net = lines.reduce((sum, line) => sum + Number(line.net_egp), 0);
-  const gap = cents(listed - charges.reduce((sum, charge) => sum + charge.amount, 0) - (net - refundsPaid));
+  const gap = cents(listed - charges.reduce((sum, charge) => sum + charge.amount, 0) - (net + putIn - refundsPaid));
   if (gap !== 0) charges.push({ label: t('settlements.collectionDifference'), amount: gap });
 
   // What came in on top - a credit on the statement, customers paying more
@@ -218,11 +240,43 @@ export function accountantMessage(
     out.push(RULE);
   }
 
-  out.push(`${labels?.net ?? t('settlements.netLine')} = ${n(net)}`);
+  out.push(`${labels?.net ?? t('settlements.netLine')} = ${n(net + putIn)}`);
   if (refundsPaid !== 0) {
     out.push(`${t('settlements.refundsPaid')} = ${n(refundsPaid)}`);
     out.push(RULE);
-    out.push(`${labels?.afterRefunds ?? t('settlements.afterRefunds')} = ${n(net - refundsPaid)}`);
+    out.push(`${labels?.afterRefunds ?? t('settlements.afterRefunds')} = ${n(net + putIn - refundsPaid)}`);
+  }
+  if (funded) {
+    out.push(RULE);
+    out.push(`${funded.cash} = ${n(net - refundsPaid)}`);
+    for (const [offer, value] of giftsByOffer) {
+      if (cents(value) !== 0) out.push(`${funded.giftFund} ${offer} = ${n(value)}`);
+    }
+    if (shippingCovered !== 0) out.push(`${funded.shipping} = ${n(shippingCovered)}`);
   }
   return out.join('\n');
+}
+
+/**
+ * What is put in beside the cash on a funded handover: the offer gifts among
+ * the products (and any named besides), per offer, and the shipping the
+ * courier charged above what customers paid at the door.
+ */
+export function putInBeside(
+  products: MessageProduct[],
+  lines: MessageLine[],
+  extraGifts: { offer: string; amount: number }[] = [],
+): { gifts: { offer: string; amount: number }[]; giftFund: number; shipping: number } {
+  const byOffer = new Map<string, number>();
+  for (const p of products) {
+    if (p.gift_offer) byOffer.set(p.gift_offer, (byOffer.get(p.gift_offer) ?? 0) + Number(p.total_egp));
+  }
+  for (const gift of extraGifts) byOffer.set(gift.offer, (byOffer.get(gift.offer) ?? 0) + Number(gift.amount));
+  let shipping = 0;
+  for (const line of lines) {
+    if (line.outcome !== 'delivered') continue;
+    shipping += Number(line.customer_shipping_egp) > 0 ? Number(line.fee_egp) - Number(line.customer_shipping_egp) : Number(line.fee_egp);
+  }
+  const gifts = [...byOffer].map(([offer, amount]) => ({ offer, amount: cents(amount) })).filter((gift) => gift.amount !== 0);
+  return { gifts, giftFund: cents(gifts.reduce((sum, gift) => sum + gift.amount, 0)), shipping: cents(shipping) };
 }

@@ -87,7 +87,8 @@ select is(
 
 -- --- Before handovers started ---------------------------------------------------
 
-update public.handover_settings set starts_on = current_date + 1;
+-- A week ahead: well past today, whichever side of midnight Cairo is on.
+update public.handover_settings set starts_on = current_date + 7;
 
 select is(
   (select count(*)::integer from public.v_handover_open where order_id in (select id from t)),

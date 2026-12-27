@@ -32,6 +32,8 @@ interface HandoverRow {
   closed_at: string;
   note: string | null;
   total_egp: number;
+  gift_fund_egp?: number | null;
+  shipping_covered_egp?: number | null;
   closed_by_name: string | null;
   item_count: number;
   from_day: string | null;
@@ -72,13 +74,14 @@ async function readDetails(items: HandoverItem[]): Promise<HandoverDetails> {
     return parts.flat();
   };
 
-  const [headers, breakdowns, lines, statementProducts, orderProducts, refundProducts] = await Promise.all([
+  const [headers, breakdowns, lines, statementProducts, orderProducts, refundProducts, orderGifts] = await Promise.all([
     inChunks<{ id: string; reference: string | null; net_egp: number }>('v_settlements', 'id', statementIds),
     inChunks<{ settlement_id: string; goods_egp: number }>('v_settlement_breakdown', 'settlement_id', statementIds),
     inChunks<HandoverDetails['lines'][number]>('v_settlement_statement', 'settlement_id', statementIds),
     inChunks<HandoverDetails['statementProducts'][number] & ProductRow>('v_settlement_products', 'settlement_id', statementIds),
     inChunks<HandoverDetails['orderProducts'][number] & ProductRow>('v_order_products', 'order_id', orderIds),
     inChunks<HandoverDetails['refundProducts'][number] & ProductRow>('v_return_refund_products', 'return_id', refundIds),
+    inChunks<NonNullable<HandoverDetails['orderGifts']>[number]>('v_offer_gifts', 'order_id', orderIds),
   ]);
 
   const goodsOf = new Map(breakdowns.map((row) => [row.settlement_id, Number(row.goods_egp)]));
@@ -93,6 +96,7 @@ async function readDetails(items: HandoverItem[]): Promise<HandoverDetails> {
     statementProducts,
     orderProducts,
     refundProducts,
+    orderGifts,
   };
 }
 
@@ -162,9 +166,21 @@ export function Handover({ onClose }: { onClose: () => void }) {
     [t],
   );
 
+  // The message names a product as the page does: its batch, and whether it was a gift.
+  const named = useMemo(() => {
+    if (!details) return null;
+    const withTitle = <T extends ProductRow>(row: T): T => ({ ...row, title: productTitle(row, t) });
+    return {
+      ...details,
+      statementProducts: (details.statementProducts as (ProductRow & { settlement_id: string })[]).map(withTitle),
+      orderProducts: (details.orderProducts as (ProductRow & { order_id: string })[]).map(withTitle),
+      refundProducts: (details.refundProducts as (ProductRow & { return_id: string })[]).map(withTitle),
+    } as HandoverDetails;
+  }, [details, t]);
+
   const input = useMemo(
-    () => (details ? handoverMessageInput(picked, details, sourceLabel) : null),
-    [details, picked, sourceLabel],
+    () => (named ? handoverMessageInput(picked, named, sourceLabel) : null),
+    [named, picked, sourceLabel],
   );
 
   // One row per product and what it is: sold, back in an exchange, or refunded.
@@ -177,7 +193,9 @@ export function Handover({ onClose }: { onClose: () => void }) {
       ...(details.statementProducts as (ProductRow & { settlement_id: string })[]).filter(
         (row) => statementIds.has(row.settlement_id) && !row.refunded_back,
       ),
-      ...(details.orderProducts as (ProductRow & { order_id: string })[]).filter((row) => orderIds.has(row.order_id)),
+      ...(details.orderProducts as (ProductRow & { order_id: string; list_total_egp?: number | null })[])
+        .filter((row) => orderIds.has(row.order_id))
+        .map((row) => ({ ...row, total_egp: Number(row.list_total_egp ?? row.total_egp) })),
       ...(details.refundProducts as (ProductRow & { return_id: string })[])
         .filter((row) => refundIds.has(row.return_id))
         .map((row) => ({ ...row, refunded_back: true })),
@@ -207,6 +225,8 @@ export function Handover({ onClose }: { onClose: () => void }) {
         ? accountantMessage(input.products, input.lines, t, input.goods, input.statements, {
             net: t('handover.moneyIn'),
             afterRefunds: t('handover.toHandOver'),
+            funded: { cash: t('handover.cash'), giftFund: t('handover.giftFund'), shipping: t('handover.shippingCovered') },
+            extraGifts: input.extraGifts,
           })
         : '',
     [input, t],
@@ -231,6 +251,8 @@ export function Handover({ onClose }: { onClose: () => void }) {
     const { error: rpcError } = await supabase.rpc('close_handover', {
       p_items: picked.map((item) => ({ source: item.source, ref_id: item.ref_id })),
       p_note: note,
+      p_gift_fund_egp: input?.giftFund ?? 0,
+      p_shipping_covered_egp: input?.shippingCovered ?? 0,
     });
     setBusy(false);
     if (rpcError) {
@@ -311,11 +333,13 @@ export function Handover({ onClose }: { onClose: () => void }) {
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
-          [t('handover.moneyIn'), total + refunds],
+          [t('handover.cashIn'), total + refunds],
           [t('settlements.refundsPaid'), -refunds],
-          [t('handover.toHandOver'), total],
+          [t('handover.giftFund'), input?.giftFund ?? 0],
+          [t('handover.shippingCovered'), input?.shippingCovered ?? 0],
+          [t('handover.toHandOver'), total + (input?.giftFund ?? 0) + (input?.shippingCovered ?? 0)],
         ].map(([label, value]) => (
           <Card key={String(label)} className="space-y-1">
             <p className="text-xs text-stone-500">{label}</p>
@@ -402,7 +426,7 @@ export function Handover({ onClose }: { onClose: () => void }) {
 
           <div className="no-print flex flex-wrap gap-2">
             {viewing ? null : (
-              <Button disabled={!details || busy} onClick={() => setClosing(true)}>
+              <Button disabled={!input || busy} onClick={() => setClosing(true)}>
                 {t('handover.close')}
               </Button>
             )}
@@ -440,7 +464,12 @@ export function Handover({ onClose }: { onClose: () => void }) {
                         .join(' · ')}
                     </span>
                   </span>
-                  <span className="tabular font-bold">{formatEGP(Number(row.total_egp), locale)}</span>
+                  <span className="tabular font-bold">
+                    {formatEGP(
+                      Number(row.total_egp) + Number(row.gift_fund_egp ?? 0) + Number(row.shipping_covered_egp ?? 0),
+                      locale,
+                    )}
+                  </span>
                 </button>
               </li>
             ))}
@@ -451,7 +480,10 @@ export function Handover({ onClose }: { onClose: () => void }) {
       <Modal open={closing} title={t('handover.closeTitle')} onClose={() => setClosing(false)}>
         <div className="space-y-3">
           <p className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-600">
-            {t('handover.closeHelp', { count: picked.length, amount: formatEGP(total, locale) })}
+            {t('handover.closeHelp', {
+              count: picked.length,
+              amount: formatEGP(total + (input?.giftFund ?? 0) + (input?.shippingCovered ?? 0), locale),
+            })}
           </p>
           <Field label={t('queue.note')}>
             <Input value={note} onChange={(event) => setNote(event.target.value)} />
