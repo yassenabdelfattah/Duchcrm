@@ -464,6 +464,7 @@
     "deleteReviewed": "الكشف ده اتراجع. افتحه الأول (\"إعادة فتح\") وبعدين احذفه.",
     "giftsOf": "هدايا",
     "batchMarker": "دفعة {{n}}",
+    "exchangedBack": "رجع في استبدال",
     "giftMarker": "هدية",
     "transferFee": "مصاريف تحويل",
     "transferFeeHint": "اكتب المبلغ، وسيبه فاضي لو مفيش",

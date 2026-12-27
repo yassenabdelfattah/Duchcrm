@@ -23,6 +23,8 @@ export interface ExchangeOrder {
   subtotal_egp: number;
   total_egp: number;
   shipping_egp: number;
+  /** On a replacement, the credit of the piece it replaced: part of what was paid for it. */
+  exchange_credit_egp?: number;
 }
 
 export interface ExchangeResult {
@@ -191,7 +193,11 @@ export function ExchangeDialog({
 
   // The same sum the database makes: what the customer paid for the piece,
   // the order's own discount spread across it.
-  const factor = Number(order.subtotal_egp) > 0 ? Number(order.total_egp) / Number(order.subtotal_egp) : 1;
+  // As create_exchange: a replacement's credit is part of what its piece is worth.
+  const factor =
+    Number(order.subtotal_egp) > 0
+      ? (Number(order.total_egp) + Number(order.exchange_credit_egp ?? 0)) / Number(order.subtotal_egp)
+      : 1;
   const credit = sumMoney(
     (lines ?? []).map((line) => toPiastres((Number(line.total_egp) / line.quantity) * factor * (back[line.id] ?? 0))),
   );

@@ -428,6 +428,7 @@ export function Orders() {
             subtotal_egp: exchanging.subtotal_egp,
             total_egp: exchanging.total_egp,
             shipping_egp: exchanging.shipping_egp,
+            exchange_credit_egp: exchanging.exchange_for_order_id ? Number(exchanging.discount_egp) : 0,
           }}
           onClose={() => setExchanging(null)}
           onDone={(result) => {

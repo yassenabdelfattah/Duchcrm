@@ -37,6 +37,8 @@ export interface ProductRow {
   batch?: number | null;
   /** The offer the pieces were a gift of, listed at their price; null when customers paid for them. */
   gift_offer?: string | null;
+  /** A piece an exchange brought back: a minus row, worth the credit it gave its replacement. */
+  exchanged_back?: boolean | null;
 }
 
 /** A product's name on a statement, with its batch when it is not the first. */
@@ -158,7 +160,9 @@ export function AccountantSummary({
               <tbody className="divide-y divide-duch-line">
                 {products.map((p, index) => (
                   <tr key={`${p.title}:${p.unit_price_egp}:${index}`}>
-                    <td className="py-2 font-semibold">{p.title}</td>
+                    <td className="py-2 font-semibold">
+                      {p.exchanged_back ? `${p.title} · ${t('settlements.exchangedBack')}` : p.title}
+                    </td>
                     <td className="tabular py-2 text-center text-base font-bold">{p.quantity}</td>
                     <td className="tabular py-2 text-end">
                       {formatEGP(Number(p.unit_price_egp), locale)}

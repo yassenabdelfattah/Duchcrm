@@ -113,6 +113,42 @@ describe('accountantMessage', () => {
     );
   });
 
+  it('counts a piece swapped in an exchange once (CSHP--031204)', () => {
+    // #1503's Grey XXL came back for a Grey XL, and a Black jacket was added:
+    // W2611-00068 is 3,000 of jackets, 1,500 of it paid by the XXL. A second
+    // order swapped a Brown for a Brown, with only shipping at the door.
+    const message = accountantMessage(
+      [
+        { title: 'Grey Puffer Jacket', quantity: 1, total_egp: 1500 },
+        { title: 'Black Puffer Jacket', quantity: 1, total_egp: 1500 },
+        { title: 'Grey Puffer Jacket', quantity: -1, total_egp: -1500, exchanged_back: true },
+        { title: 'Brown Puffer Jacket', quantity: 1, total_egp: 1500 },
+        { title: 'Brown Puffer Jacket', quantity: -1, total_egp: -1500, exchanged_back: true },
+      ],
+      [
+        line({ order_number: 'W2611-00068', collected_egp: 1580, fee_egp: 80, customer_shipping_egp: 80, exchange_credit_egp: 1500 }),
+        line({ order_number: 'W2612-00111', collected_egp: 85, fee_egp: 85, customer_shipping_egp: 85, exchange_credit_egp: 1500 }),
+      ],
+      t,
+      1500,
+    );
+
+    expect(message).toBe(
+      ['Black Puffer Jacket * 1 = 1,500', '--------------------', 'اجمالي المنتجات = 1,500', '--------------------', 'صافي التحويل = 1,500'].join('\n'),
+    );
+  });
+
+  it('still takes an exchange off as money when the products do not say what came back', () => {
+    // As it was before the pieces sent back were listed: the credit is a deduction.
+    const message = accountantMessage(
+      [{ title: 'Black Baseball Leather Jacket', quantity: 1, total_egp: 700 }],
+      [line({ order_number: 'W2610-00044', collected_egp: 150, exchange_credit_egp: 550 })],
+      t,
+      150,
+    );
+    expect(message).toContain('استبدال = 550');
+  });
+
   it('names an exchange as one, not as a discount to customers (CSHP--030330)', () => {
     // W2610-00044: a 700 jacket for #1407's faulty 550 hoodie. The customer
     // paid the 150 difference and 110 shipping at the door; Accurate charged

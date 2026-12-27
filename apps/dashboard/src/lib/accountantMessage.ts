@@ -22,6 +22,8 @@ export interface MessageProduct {
   total_egp: number;
   /** The offer the pieces were a gift of, listed at their price; null when customers paid for them. */
   gift_offer?: string | null;
+  /** A piece an exchange brought back: a minus row, worth the credit it gave its replacement. */
+  exchanged_back?: boolean | null;
 }
 
 export interface MessageLine {
@@ -64,6 +66,11 @@ export interface MessageStatement {
  * An offer's gift pieces are listed with the products at their price and
  * taken off again as one line per offer: the offer's budget pays for them,
  * so they are not a discount to a customer (the owner, 2026-12-22).
+ *
+ * A piece an exchange brought back comes off the products it is listed
+ * with, so a piece swapped for another is counted once; only what the
+ * products do not already say of an exchange's credit is left as its own
+ * deduction (the owner, 2026-12-27).
  */
 export function accountantMessage(
   products: MessageProduct[],
@@ -90,9 +97,11 @@ export function accountantMessage(
     byProduct.set(p.title, row);
   }
   for (const [title, row] of byProduct) {
+    listed += row.total;
+    // A piece swapped for the same product at the same price: nothing to write down.
+    if (row.quantity === 0 && cents(row.total) === 0) continue;
     out.push(`${title} * ${row.quantity} = ${n(row.total)}`);
     out.push(RULE);
-    listed += row.total;
   }
   const productsTotal = listed;
 
@@ -148,6 +157,10 @@ export function accountantMessage(
   for (const line of lines) {
     const credit = Number(line.exchange_credit_egp ?? 0);
     if (line.outcome === 'delivered' && Number(line.collected_egp) > 0 && credit > 0) exchangeCredits += credit;
+  }
+  // The pieces that came back are already off the products, at that credit.
+  for (const p of products) {
+    if (p.exchanged_back) exchangeCredits += Number(p.total_egp);
   }
 
   const charges = [
