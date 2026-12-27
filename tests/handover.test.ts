@@ -124,8 +124,8 @@ describe('handoverMessageInput', () => {
     expect(input.handedOver).toBe(2900);
 
     const message = accountantMessage(input.products, input.lines, t, input.goods, input.statements, {
-      net: 'الاجمالي',
-      funded: { cash: 'منه نقدي', giftFund: 'من صندوق الهدايا', shipping: 'شحن ندفعه' },
+      afterRefunds: 'صافي التوريد',
+      funded: true,
       extraGifts: input.extraGifts,
     });
     expect(message).toBe(
@@ -141,11 +141,56 @@ describe('handoverMessageInput', () => {
         '--------------------',
         'اجمالي المنتجات = 2,900',
         '--------------------',
-        'الاجمالي = 2,900',
+        'صافي التوريد = 2,900',
+      ].join('\n'),
+    );
+  });
+
+  it('reads as a statement does: a refunded piece off the products, one fee line, one figure', () => {
+    // Two statements, each with a jacket delivered and a transfer fee; and a
+    // jacket refunded out of the money.
+    const two: HandoverDetails = {
+      statements: [
+        { id: 's1', reference: 'CSHP--1', net_egp: 1490, goods_egp: 1500 },
+        { id: 's2', reference: 'CSHP--2', net_egp: 1485, goods_egp: 1500 },
+      ],
+      lines: [
+        { settlement_id: 's1', outcome: 'delivered', tracking_number: 'A', order_number: '#1', collected_egp: 1580, fee_egp: 80, net_egp: 1500, note: null, customer_shipping_egp: 80 },
+        { settlement_id: 's1', outcome: 'adjustment', tracking_number: null, order_number: null, collected_egp: 0, fee_egp: 10, net_egp: -10, note: 'مصاريف تحويل' },
+        { settlement_id: 's2', outcome: 'delivered', tracking_number: 'B', order_number: '#2', collected_egp: 1580, fee_egp: 80, net_egp: 1500, note: null, customer_shipping_egp: 80 },
+        { settlement_id: 's2', outcome: 'adjustment', tracking_number: null, order_number: null, collected_egp: 0, fee_egp: 15, net_egp: -15, note: 'مصاريف تحويل' },
+      ],
+      statementProducts: [
+        { settlement_id: 's1', title: 'Grey Puffer Jacket', quantity: 1, total_egp: 1500 },
+        { settlement_id: 's2', title: 'Grey Puffer Jacket', quantity: 1, total_egp: 1500 },
+      ],
+      orderProducts: [],
+      refundProducts: [{ return_id: 'r1', title: 'Grey Puffer Jacket', quantity: -1, total_egp: -1500 }],
+    };
+    const input = handoverMessageInput(
+      [item('courier_transfer', 's1', 1490), item('courier_transfer', 's2', 1485), item('refund', 'r1', -1500)],
+      two,
+      label,
+    );
+    const message = accountantMessage(input.products, input.lines, t, input.goods, input.statements, {
+      afterRefunds: 'صافي التوريد',
+      funded: true,
+    });
+    expect(message).toBe(
+      [
+        'CSHP--1 = 1,490',
+        'CSHP--2 = 1,485',
         '--------------------',
-        'منه نقدي = 2,080',
-        'من صندوق الهدايا Winter = 800',
-        'شحن ندفعه = 20',
+        'Grey Puffer Jacket * 1 = 1,500',
+        '--------------------',
+        'اجمالي المنتجات = 1,500',
+        '--------------------',
+        'خصومات',
+        'مصاريف تحويل = 25',
+        '--------------------',
+        'اجمالي الخصومات = 25',
+        '--------------------',
+        'صافي التوريد = 1,475',
       ].join('\n'),
     );
   });

@@ -225,7 +225,7 @@ export function Handover({ onClose }: { onClose: () => void }) {
         ? accountantMessage(input.products, input.lines, t, input.goods, input.statements, {
             net: t('handover.moneyIn'),
             afterRefunds: t('handover.toHandOver'),
-            funded: { cash: t('handover.cash'), giftFund: t('handover.giftFund'), shipping: t('handover.shippingCovered') },
+            funded: true,
             extraGifts: input.extraGifts,
           })
         : '',
