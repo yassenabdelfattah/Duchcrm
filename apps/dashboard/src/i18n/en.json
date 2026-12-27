@@ -2049,5 +2049,43 @@
     "choose": "Paid from here",
     "placed": "Refund added to the statement.",
     "takenOff": "Refund taken off the statement."
+  },
+  "handover": {
+    "open": "Handover to the accountant",
+    "title": "Handover to the accountant",
+    "titleClosed": "Handover {{number}}",
+    "openBadge": "Open",
+    "closedBadge": "Closed",
+    "help": "Everything that came in since the last handover: confirmed courier statements, shop sales, orders collected another way, shipping paid in advance, and refunds paid. Untick what is not in this bulk. A draft statement is not here until it is confirmed.",
+    "moneyIn": "Money in",
+    "toHandOver": "To hand over",
+    "nothing": "Nothing is waiting to be handed over.",
+    "products": "Products, each piece once",
+    "include": "Include {{label}}",
+    "close": "Close this handover",
+    "closeTitle": "Close this handover?",
+    "closeHelp": "{{count}} rows, {{amount}}. They are kept as this handover and cannot go on another one.",
+    "closed": "Handover closed.",
+    "changed": "What is still to hand over has changed. Check the list again.",
+    "copy": "Copy the message",
+    "copied": "Copied",
+    "print": "Print",
+    "past": "Closed handovers",
+    "rows": "{{count}} rows",
+    "delete": "Undo this handover",
+    "deleteTitle": "Undo this handover?",
+    "deleteHelp": "Its rows go back to what is still to hand over. Nothing else changes.",
+    "deleted": "Handover undone.",
+    "shippingWith": "Shipping with",
+    "refundNoPiece": "Paid back on an exchange",
+    "source": {
+      "courier_transfer": "Courier statements, confirmed",
+      "shop": "Shop sales and transfers",
+      "own_driver": "Our driver's cash",
+      "courier_by_hand": "Marked paid by hand, no statement",
+      "paid_before_shipping": "Paid before shipping",
+      "shipping_advance": "Shipping paid in advance (Instapay)",
+      "refund": "Refunds paid to customers"
+    }
   }
 }

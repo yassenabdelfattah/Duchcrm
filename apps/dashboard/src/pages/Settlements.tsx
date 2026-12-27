@@ -31,6 +31,7 @@ import {
 } from '../components/AccountantSummary';
 import { CombinedStatements } from '../components/CombinedStatements';
 import { StatementRefunds } from '../components/StatementRefunds';
+import { Handover } from '../components/Handover';
 
 interface ParcelPreview {
   found: boolean;
@@ -153,6 +154,8 @@ export function Settlements() {
   // Statements ticked to print together, and whether that sheet is open.
   const [picked, setPicked] = useState<string[]>([]);
   const [combining, setCombining] = useState(false);
+  // The bulk for the accountant: statements and everything paid another way.
+  const [handingOver, setHandingOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
@@ -181,6 +184,17 @@ export function Settlements() {
     return <EmptyState title={t('auth.noAccess')} />;
   }
 
+  if (handingOver) {
+    return (
+      <Handover
+        onClose={() => {
+          setHandingOver(false);
+          void loadList();
+        }}
+      />
+    );
+  }
+
   if (combining && picked.length > 0) {
     return <CombinedStatements ids={picked} onClose={() => setCombining(false)} />;
   }
@@ -203,9 +217,10 @@ export function Settlements() {
     <div className={cx('space-y-4', picked.length > 0 && 'pb-20 sm:pb-0')}>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-extrabold">{t('settlements.title')}</h1>
-        <Button className="ms-auto" onClick={() => setCreating(true)}>
-          {t('settlements.new')}
+        <Button variant="secondary" className="ms-auto" onClick={() => setHandingOver(true)}>
+          {t('handover.open')}
         </Button>
+        <Button onClick={() => setCreating(true)}>{t('settlements.new')}</Button>
       </div>
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
