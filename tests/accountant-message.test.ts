@@ -149,6 +149,36 @@ describe('accountantMessage', () => {
     expect(message).toContain('استبدال = 550');
   });
 
+  it('takes a refund paid from the statement off the products, and ends on what is left', () => {
+    // Two jackets delivered on this statement; out of its money a customer who
+    // had paid for a jacket on an earlier one was given the 1,500 back.
+    const message = accountantMessage(
+      [
+        { title: 'Grey Puffer Jacket', quantity: 2, total_egp: 3000 },
+        { title: 'Grey Puffer Jacket', quantity: -1, total_egp: -1500, refunded_back: true },
+      ],
+      [
+        line({ order_number: '#1700', collected_egp: 1580, fee_egp: 80, customer_shipping_egp: 80 }),
+        line({ order_number: '#1701', collected_egp: 1580, fee_egp: 80, customer_shipping_egp: 80 }),
+      ],
+      t,
+      3000,
+    );
+
+    expect(message).toBe(
+      [
+        'Grey Puffer Jacket * 1 = 1,500',
+        '--------------------',
+        'اجمالي المنتجات = 1,500',
+        '--------------------',
+        'صافي التحويل = 3,000',
+        'مرتجعات مدفوعة للعملاء = 1,500',
+        '--------------------',
+        'الصافي بعد المرتجعات = 1,500',
+      ].join('\n'),
+    );
+  });
+
   it('names an exchange as one, not as a discount to customers (CSHP--030330)', () => {
     // W2610-00044: a 700 jacket for #1407's faulty 550 hoodie. The customer
     // paid the 150 difference and 110 shipping at the door; Accurate charged

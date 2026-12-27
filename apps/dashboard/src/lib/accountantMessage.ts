@@ -24,6 +24,8 @@ export interface MessageProduct {
   gift_offer?: string | null;
   /** A piece an exchange brought back: a minus row, worth the credit it gave its replacement. */
   exchanged_back?: boolean | null;
+  /** A piece of a refund paid out of the statement's money: a minus row, worth the refund. */
+  refunded_back?: boolean | null;
 }
 
 export interface MessageLine {
@@ -71,6 +73,10 @@ export interface MessageStatement {
  * with, so a piece swapped for another is counted once; only what the
  * products do not already say of an exchange's credit is left as its own
  * deduction (the owner, 2026-12-27).
+ *
+ * A refund paid to a customer out of the statement's money takes its pieces
+ * off the products too. The courier's transfer is not touched by it, so the
+ * message then says the transfer, the refunds, and ends on what is left.
  */
 export function accountantMessage(
   products: MessageProduct[],
@@ -175,15 +181,20 @@ export function accountantMessage(
   out.push(`${t('settlements.productsTotal')} = ${n(listed)}`);
   out.push(RULE);
 
+  // The pieces refunded out of this money: off the products above, and not a discount.
+  const refundsPaid = cents(-products.reduce((sum, p) => sum + (p.refunded_back ? Number(p.total_egp) : 0), 0));
+
   if (goods !== undefined) {
-    const discounts = cents(productsTotal - Number(goods) - exchangeCredits - giftsTotal);
+    const discounts = cents(productsTotal + refundsPaid - Number(goods) - exchangeCredits - giftsTotal);
     if (discounts !== 0) charges.push({ label: t('settlements.customerDiscounts'), amount: discounts });
   }
 
   // Whatever is left between the lines and the transfer: a parcel collected
-  // for a little more or less than it should have been.
+  // for a little more or less than it should have been. The refunds paid out
+  // of the transfer are already off the products, so the products meet the
+  // transfer less those.
   const net = lines.reduce((sum, line) => sum + Number(line.net_egp), 0);
-  const gap = cents(listed - charges.reduce((sum, charge) => sum + charge.amount, 0) - net);
+  const gap = cents(listed - charges.reduce((sum, charge) => sum + charge.amount, 0) - (net - refundsPaid));
   if (gap !== 0) charges.push({ label: t('settlements.collectionDifference'), amount: gap });
 
   // What came in on top - a credit on the statement, customers paying more
@@ -206,5 +217,10 @@ export function accountantMessage(
   }
 
   out.push(`${t('settlements.netLine')} = ${n(net)}`);
+  if (refundsPaid !== 0) {
+    out.push(`${t('settlements.refundsPaid')} = ${n(refundsPaid)}`);
+    out.push(RULE);
+    out.push(`${t('settlements.afterRefunds')} = ${n(net - refundsPaid)}`);
+  }
   return out.join('\n');
 }

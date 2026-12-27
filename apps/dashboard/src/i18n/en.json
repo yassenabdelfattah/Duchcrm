@@ -468,7 +468,10 @@
     "giftMarker": "Gift",
     "transferFee": "Transfer fee",
     "transferFeeHint": "Type the amount; leave empty if there was none",
-    "transferFeeSaved": "Transfer fee saved"
+    "transferFeeSaved": "Transfer fee saved",
+    "refundedBack": "Returned, refunded",
+    "refundsPaid": "Refunds paid to customers",
+    "afterRefunds": "Left after refunds"
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",
@@ -2033,5 +2036,18 @@
     "overShipping": "The advance cannot be more than the shipping, {{amount}}.",
     "alreadyShipped": "The parcel has already left with its amount on the label.",
     "notCashOnDelivery": "This order is not paid at the door."
+  },
+  "refunds": {
+    "title": "Refunds paid from this statement's money",
+    "add": "Add a refund",
+    "none": "No refund was paid out of this statement.",
+    "takeOff": "Take off",
+    "pickTitle": "Which refund was paid from this money?",
+    "pickHelp": "Returns with money owed back to the customer that are not on any statement. Choosing one takes its pieces off this statement's products, and marks it paid if it was not.",
+    "alreadyPaid": "Already marked paid",
+    "notPaidYet": "Not paid yet",
+    "choose": "Paid from here",
+    "placed": "Refund added to the statement.",
+    "takenOff": "Refund taken off the statement."
   }
 }

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { formatDate, formatEGP } from '@duch/shared';
+import { formatDate, formatEGP, sumMoney } from '@duch/shared';
 import { useLocale } from '../i18n';
 import { accountantMessage } from '../lib/accountantMessage';
 import { copyText } from '../lib/clipboard';
@@ -39,6 +39,18 @@ export interface ProductRow {
   gift_offer?: string | null;
   /** A piece an exchange brought back: a minus row, worth the credit it gave its replacement. */
   exchanged_back?: boolean | null;
+  /** A piece of a refund paid out of the statement's money: a minus row, worth the refund. */
+  refunded_back?: boolean | null;
+}
+
+/** What a minus row is: a piece an exchange brought back, or one refunded out of the statement's money. */
+export function backMarker(
+  row: Pick<ProductRow, 'exchanged_back' | 'refunded_back'>,
+  t: (key: string) => string,
+): string | null {
+  if (row.refunded_back) return t('settlements.refundedBack');
+  if (row.exchanged_back) return t('settlements.exchangedBack');
+  return null;
 }
 
 /** A product's name on a statement, with its batch when it is not the first. */
@@ -118,6 +130,9 @@ export function AccountantSummary({
     if (result === 'copied') setTimeout(() => setStatus('idle'), 2000);
   }
 
+  // Refunds paid to customers out of this statement's money.
+  const refundsPaid = -sumMoney(rows.filter((row) => row.refunded_back).map((row) => Number(row.total_egp)));
+
   if (!breakdown) return null;
 
   return (
@@ -161,7 +176,7 @@ export function AccountantSummary({
                 {products.map((p, index) => (
                   <tr key={`${p.title}:${p.unit_price_egp}:${index}`}>
                     <td className="py-2 font-semibold">
-                      {p.exchanged_back ? `${p.title} · ${t('settlements.exchangedBack')}` : p.title}
+                      {backMarker(p, t) ? `${p.title} · ${backMarker(p, t)}` : p.title}
                     </td>
                     <td className="tabular py-2 text-center text-base font-bold">{p.quantity}</td>
                     <td className="tabular py-2 text-end">
@@ -205,6 +220,15 @@ export function AccountantSummary({
           <span>{t('settlements.netLine')}</span>
           <span>{formatEGP(Number(breakdown.net_egp), locale)}</span>
         </div>
+        {refundsPaid !== 0 ? (
+          <>
+            <Line label={t('settlements.refundsPaid')} value={`−${formatEGP(refundsPaid, locale)}`} tone="bad" />
+            <div className="tabular flex justify-between pt-1 text-base font-extrabold">
+              <span>{t('settlements.afterRefunds')}</span>
+              <span>{formatEGP(Number(breakdown.net_egp) - refundsPaid, locale)}</span>
+            </div>
+          </>
+        ) : null}
       </dl>
 
       {/* Exactly what gets sent, and the fallback when the browser will not
