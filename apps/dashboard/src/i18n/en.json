@@ -464,6 +464,7 @@
     "deleteReviewed": "This statement has been reviewed. Reopen it first, then delete it.",
     "giftsOf": "Gifts of",
     "batchMarker": "Batch {{n}}",
+    "exchangedBack": "Came back in an exchange",
     "giftMarker": "Gift",
     "transferFee": "Transfer fee",
     "transferFeeHint": "Type the amount; leave empty if there was none",

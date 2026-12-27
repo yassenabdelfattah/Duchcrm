@@ -97,8 +97,9 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
     const rows = new Map<string, ProductRow>();
     for (const p of products) {
       const title = productTitle(p, t);
-      const key = `${title}\u0000${Number(p.unit_price_egp)}`;
-      const row = rows.get(key) ?? { title, unit_price_egp: Number(p.unit_price_egp), quantity: 0, total_egp: 0, gift_offer: p.gift_offer ?? null };
+      // The pieces an exchange brought back keep a row of their own.
+      const key = `${title}\u0000${Number(p.unit_price_egp)}\u0000${p.exchanged_back ? 1 : 0}`;
+      const row = rows.get(key) ?? { title, unit_price_egp: Number(p.unit_price_egp), quantity: 0, total_egp: 0, gift_offer: p.gift_offer ?? null, exchanged_back: Boolean(p.exchanged_back) };
       row.quantity += Number(p.quantity);
       row.total_egp = sumMoney([row.total_egp, Number(p.total_egp)]);
       rows.set(key, row);
@@ -265,9 +266,9 @@ export function CombinedStatements({ ids, onClose }: { ids: string[]; onClose: (
                 </thead>
                 <tbody className="divide-y divide-duch-line">
                   {merged.map((p) => (
-                    <tr key={`${p.title}:${p.unit_price_egp}`}>
+                    <tr key={`${p.title}:${p.unit_price_egp}:${p.exchanged_back ? 1 : 0}`}>
                       <td className="py-2 font-semibold">
-                        <bdi>{p.title}</bdi>
+                        <bdi>{p.exchanged_back ? `${p.title} · ${t('settlements.exchangedBack')}` : p.title}</bdi>
                       </td>
                       <td className="tabular py-2 text-center font-bold">{p.quantity}</td>
                       <td className="tabular py-2 text-end">{money(p.unit_price_egp)}</td>
