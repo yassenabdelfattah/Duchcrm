@@ -31,15 +31,21 @@ values
   ('b2b2b2b2-0000-0000-0000-00000000000b', 'b2b2b2b2-0000-0000-0000-000000000001', 1, 'production_in', now() - interval '10 days'),
   ('b2b2b2b2-0000-0000-0000-00000000000a', 'b2b2b2b2-0000-0000-0000-000000000001', 5, 'production_in', now() - interval '8 days');
 
+-- The second batch was said to start twelve days ago.
+delete from public.factory_batches;
+insert into public.factory_batches (number, starts_on)
+values (2, (now() at time zone 'Africa/Cairo')::date - 12);
+
 create or replace function pg_temp.batch_on(p_days_ago integer) returns integer language sql as $$
   select public.piece_batch('b2b2b2b2-0000-0000-0000-00000000000a',
                             (now() at time zone 'Africa/Cairo')::date - p_days_ago);
 $$;
 
 select is(pg_temp.batch_on(100), 0, 'Nothing had arrived 100 days ago');
-select is(pg_temp.batch_on(90), 1, 'The first batch, the day it arrived');
+-- The day after: ninety days back can be a different day in Cairo, across a change of clocks.
+select is(pg_temp.batch_on(89), 1, 'The first batch, once it had arrived');
 select is(pg_temp.batch_on(50), 1, 'A single piece on its own a month later joins the first batch');
-select is(pg_temp.batch_on(10), 2, 'The second batch starts with its first receipt');
+select is(pg_temp.batch_on(9), 2, 'The second batch, once the product had received from it');
 select is(
   public.piece_batch('b2b2b2b2-0000-0000-0000-00000000000b', (now() at time zone 'Africa/Cairo')::date - 9),
   2, 'and counts for every size of the product');

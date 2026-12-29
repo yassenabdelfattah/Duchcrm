@@ -118,6 +118,10 @@ async function load(products: MoneyProduct[]): Promise<MoneyBatch[]> {
     (reference) => orderOf.get(reference),
   );
 
+  // The days batches start, as the owner says. Unread, the batches are worked out from the gaps as before.
+  const told = await supabase.from('factory_batches').select('starts_on').order('starts_on');
+  const batchStarts = told.error ? undefined : ((told.data ?? []) as { starts_on: string }[]).map((row) => row.starts_on);
+
   return batchMoney({
     variants,
     receipts: received
@@ -126,6 +130,7 @@ async function load(products: MoneyProduct[]): Promise<MoneyBatch[]> {
     sales: ledger.sales,
     returns,
     others: ledger.others,
+    batchStarts,
   });
 }
 
