@@ -205,6 +205,41 @@ describe('batchMoney', () => {
   });
 });
 
+describe('batchMoney, with the batches as told', () => {
+  it('keeps a receipt long after the last in the batch that is running', () => {
+    // The second batch was said to start on 14 December; 29 December is fifteen days on.
+    const input = {
+      variants: [{ ...variants[0]!, left: 60 }],
+      receipts: [
+        { variant_id: 'm', on: '2026-09-27', quantity: 10 },
+        { variant_id: 'm', on: '2026-10-27', quantity: 1 },
+        { variant_id: 'm', on: '2026-12-14', quantity: 21 },
+        { variant_id: 'm', on: '2026-12-29', quantity: 59 },
+      ],
+      sales: [],
+      returns: [],
+    };
+    const told = batchMoney({ ...input, batchStarts: ['2026-12-14'] });
+    expect(told.map((batch) => [batch.number, batch.from, batch.to, batch.totals.made])).toEqual([
+      [1, '2026-09-27', '2026-10-27', 11],
+      [2, '2026-12-14', '2026-12-29', 80],
+    ]);
+    // Worked out from the gaps, the same receipts made a third batch.
+    expect(batchMoney(input).map((batch) => batch.totals.made)).toEqual([11, 21, 59]);
+  });
+
+  it('numbers a batch as it was said, when a product has nothing from the one before', () => {
+    const [batch] = batchMoney({
+      variants: [{ ...variants[0]!, left: 5 }],
+      receipts: [{ variant_id: 'm', on: '2026-12-27', quantity: 5 }],
+      sales: [],
+      returns: [],
+      batchStarts: ['2026-12-14'],
+    });
+    expect(batch?.number).toBe(2);
+  });
+});
+
 describe('readLedger', () => {
   const move = (variant: string, delta: number, at: string, type: string, id: string, reason = 'adjustment'): LedgerMove => ({
     variant_id: variant,

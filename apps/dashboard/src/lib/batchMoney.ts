@@ -230,6 +230,12 @@ export function batchMoney(input: {
   sales: MoneySale[];
   returns: MoneyReturn[];
   others?: MoneyOther[];
+  /**
+   * The days batches after the first start, as the owner says (2026-12-29):
+   * the second, the third, and so on. Given, a receipt is of the batch whose
+   * day it is on or after, and nothing is worked out from gaps.
+   */
+  batchStarts?: string[];
 }): MoneyBatch[] {
   const { variants, receipts, sales, returns } = input;
   const others = input.others ?? [];
@@ -243,23 +249,37 @@ export function batchMoney(input: {
   const batchOfDay = new Map<string, number>();
   const piecesOn = new Map<string, number>();
   for (const r of mine) piecesOn.set(r.on, (piecesOn.get(r.on) ?? 0) + r.quantity);
-  const groups: string[][] = [];
-  for (const day of days) {
-    const last = groups[groups.length - 1];
-    if (!last || dayNumber(day) - dayNumber(last[0]!) > BATCH_GAP_DAYS) groups.push([day]);
-    else last.push(day);
-  }
-  // A handful of pieces arriving on their own count with the batch before them.
-  const merged: string[][] = [];
-  for (const group of groups) {
-    const pieces = group.reduce((sum, day) => sum + (piecesOn.get(day) ?? 0), 0);
-    const last = merged[merged.length - 1];
-    if (last && pieces < SMALL_RECEIPT) last.push(...group);
-    else merged.push([...group]);
-  }
-  for (const group of merged) {
-    batches.push({ number: batches.length + 1, from: group[0]!, to: group[group.length - 1]! });
-    for (const day of group) batchOfDay.set(day, batches.length);
+  if (input.batchStarts) {
+    // As told: each receipt day is of the batch whose day it is on or after.
+    const starts = [...input.batchStarts].sort();
+    const byNumber = new Map<number, string[]>();
+    for (const day of days) {
+      const number = 1 + starts.filter((start) => start <= day).length;
+      byNumber.set(number, [...(byNumber.get(number) ?? []), day]);
+      batchOfDay.set(day, number);
+    }
+    for (const [number, group] of [...byNumber].sort((a, b) => a[0] - b[0])) {
+      batches.push({ number, from: group[0]!, to: group[group.length - 1]! });
+    }
+  } else {
+    const groups: string[][] = [];
+    for (const day of days) {
+      const last = groups[groups.length - 1];
+      if (!last || dayNumber(day) - dayNumber(last[0]!) > BATCH_GAP_DAYS) groups.push([day]);
+      else last.push(day);
+    }
+    // A handful of pieces arriving on their own count with the batch before them.
+    const merged: string[][] = [];
+    for (const group of groups) {
+      const pieces = group.reduce((sum, day) => sum + (piecesOn.get(day) ?? 0), 0);
+      const last = merged[merged.length - 1];
+      if (last && pieces < SMALL_RECEIPT) last.push(...group);
+      else merged.push([...group]);
+    }
+    for (const group of merged) {
+      batches.push({ number: batches.length + 1, from: group[0]!, to: group[group.length - 1]! });
+      for (const day of group) batchOfDay.set(day, batches.length);
+    }
   }
 
   // One line per batch and size.

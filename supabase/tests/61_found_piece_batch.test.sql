@@ -19,6 +19,11 @@ values ('8a8a8a8a-0000-0000-0000-000000000002', 'Found Jacket');
 insert into public.variants (id, product_id, sku, size, price_egp)
 values ('8a8a8a8a-0000-0000-0000-00000000000a', '8a8a8a8a-0000-0000-0000-000000000002', 'FJ-M', 'M', 500.00);
 
+-- The second batch was said to start twelve days ago.
+delete from public.factory_batches;
+insert into public.factory_batches (number, starts_on)
+values (2, (now() at time zone 'Africa/Cairo')::date - 12);
+
 -- The first batch sixty days ago, the second ten days ago; and one of the
 -- first found two days ago.
 insert into public.stock_movements (variant_id, location_id, quantity_delta, reason, reference_type, note, created_at, idempotency_key)
