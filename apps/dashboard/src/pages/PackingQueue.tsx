@@ -25,7 +25,7 @@ import { PackingSlip, type SlipOrder } from '../components/PackingSlip';
 import { ScanButton } from '../components/ScanButton';
 import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { CustomerSignals, type CustomerSignalsData } from '../components/CustomerSignals';
-import { COURIER_COLOURS, isOutsideCourier, OUTSIDE_COURIERS, rememberCourier, rememberedCourier, type OutsideCourier } from '../lib/couriers';
+import { COURIER_COLOURS, courierOfCode, isOutsideCourier, OUTSIDE_COURIERS, rememberCourier, rememberedCourier, type OutsideCourier } from '../lib/couriers';
 import { CourierTag } from '../components/ui';
 
 type FulfillmentStatus =
@@ -214,7 +214,12 @@ export function PackingQueue() {
       return;
     }
     const shipped = await run(row, () =>
-      supabase.rpc('ship_order', { p_order_id: row.order_id, p_tracking_number: code, p_courier: bookingCourier }),
+      // The number says whose it is when it can; the switch, when it cannot.
+      supabase.rpc('ship_order', {
+        p_order_id: row.order_id,
+        p_tracking_number: code,
+        p_courier: courierOfCode(code) ?? bookingCourier,
+      }),
     );
     if (shipped) {
       setTracking((current) => {
@@ -394,6 +399,16 @@ export function PackingQueue() {
                   <ScanButton
                     onScan={(code) => setTracking((current) => ({ ...current, [row.order_id]: code }))}
                   />
+                  {/* Whose parcel this will be, before it is booked. */}
+                  {(() => {
+                    const typed = (tracking[row.order_id] ?? row.tracking_number ?? '').trim();
+                    const courier = courierOfCode(typed) ?? bookingCourier;
+                    return typed ? (
+                      <span className="self-center">
+                        <CourierTag courier={courier}>{t(`orders.courier.${courier}`)}</CourierTag>
+                      </span>
+                    ) : null;
+                  })()}
                   <Button type="submit" disabled={busy}>
                     {busy ? t('app.loading') : t('queue.ship')}
                   </Button>

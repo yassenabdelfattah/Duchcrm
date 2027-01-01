@@ -16,6 +16,20 @@ export const COURIER_COLOURS: Record<OutsideCourier, { background: string; color
 export const isOutsideCourier = (courier: string | null | undefined): courier is OutsideCourier =>
   (OUTSIDE_COURIERS as readonly string[]).includes(courier ?? '');
 
+/**
+ * The courier a shipment number is plainly from, by its shape (the owner,
+ * 2027-01-01: a Flextock number entered with the switch left on Qemma was
+ * booked as Qemma's). Qemma's are an N and digits - N249942; Flextock's carry
+ * our name and the order - DUCH-OT-A001-1806. Anything else says nothing,
+ * and the switch decides.
+ */
+export function courierOfCode(code: string): OutsideCourier | null {
+  const trimmed = code.trim();
+  if (/^#?DUCH-/i.test(trimmed)) return 'flextock';
+  if (/^N\d{4,}$/i.test(trimmed)) return 'accurate';
+  return null;
+}
+
 const REMEMBERED = 'duch.bookingCourier';
 
 /** The courier the last parcel was booked with: the next one is most likely the same. */
