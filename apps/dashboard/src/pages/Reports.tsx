@@ -13,6 +13,7 @@ import { useProfitModel } from './reports/model';
 import { ProfitTab } from './reports/ProfitTab';
 import { MonthlyReport } from './reports/MonthlyReport';
 import { CostsTab, type CostsView } from './reports/CostsTab';
+import { MarketingTab } from './reports/MarketingTab';
 import { CourierTab, MoneyTab, RefusalsTab, ReturnsTab } from './reports/OpsTabs';
 
 /**
@@ -27,7 +28,7 @@ import { CourierTab, MoneyTab, RefusalsTab, ReturnsTab } from './reports/OpsTabs
  * profit.view permission; without it the page is the four day-to-day lists.
  */
 
-const PROFIT_TABS = ['profit', 'monthly', 'costs'] as const;
+const PROFIT_TABS = ['profit', 'monthly', 'marketing', 'costs'] as const;
 const OPS_TABS = ['returns', 'refusals', 'courier', 'money'] as const;
 type Tab = (typeof PROFIT_TABS)[number] | (typeof OPS_TABS)[number];
 const COSTS_VIEWS: readonly CostsView[] = ['products', 'runs', 'ads', 'expenses', 'gift'];
@@ -197,6 +198,7 @@ function WithProfit({
         <Loaded loading={loading || model.range !== range}>
           {tab === 'profit' ? <ProfitTab model={model} onOpenCosts={() => open('costs', 'products')} /> : null}
           {tab === 'monthly' ? <MonthlyReport model={model} title={title} onAddExpense={() => open('costs', 'expenses')} onChanged={reloadBooks} /> : null}
+          {tab === 'marketing' ? <MarketingTab model={model} onOpenAds={() => open('costs', 'ads')} /> : null}
           {tab === 'costs' ? <CostsTab model={model} view={view} onView={(next) => open('costs', next)} onChanged={reloadBooks} /> : null}
           {tab === 'returns' ? <ReturnsTab rows={model.rows} range={model.range} /> : null}
           {tab === 'refusals' ? <RefusalsTab rows={model.rows} range={model.range} /> : null}
