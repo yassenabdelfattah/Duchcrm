@@ -237,7 +237,8 @@
     "collectedAllHelp": "From now they are with the courier. If one was left behind, scan each label the courier takes instead.",
     "collectedConfirm": "Confirm",
     "collectedDone": "Done: {{count}} parcels are with the courier now.",
-    "collectedOne": "{{code}} collected ({{orders}})."
+    "collectedOne": "{{code}} collected ({{orders}}).",
+    "bookWith": "Booking with"
   },
   "signals": {
     "refused": "Refused {{count}} before",
@@ -471,7 +472,8 @@
     "transferFeeSaved": "Transfer fee saved",
     "refundedBack": "Returned, refunded",
     "refundsPaid": "Refunds paid to customers",
-    "afterRefunds": "Left after refunds"
+    "afterRefunds": "Left after refunds",
+    "courier": "Courier"
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",
@@ -550,8 +552,9 @@
       "remove": "Remove"
     },
     "courier": {
-      "accurate": "Accurate",
-      "own": "Our driver"
+      "accurate": "Qemma",
+      "own": "Our driver",
+      "flextock": "Flextock"
     },
     "since": {
       "now": "just now"
@@ -710,12 +713,12 @@
     "unfulfill": "Unship",
     "unfulfillTitle": "Unship {{orderNumber}}",
     "unfulfillHelp": "The order goes back to \"to ship\" in the packing queue, and this parcel is cancelled. It can be shipped again with a new number or the same one. Stock does not change.",
-    "unfulfillAccurate": "This does not cancel the booking with Accurate. Cancel it in their system too.",
+    "unfulfillAccurate": "This does not cancel the booking with the courier. Cancel it in their system too.",
     "unfulfillParcelBack": "The parcel has left. Make sure it is really back with you before unshipping.",
     "unfulfillReason": "Reason (optional)",
     "unfulfillConfirm": "Unship",
     "unfulfilled": "{{orderNumber}} is back in the packing queue.",
-    "unfulfillOnStatement": "Accurate put this order on a statement, so it cannot be unshipped. If it came back, record it as a return.",
+    "unfulfillOnStatement": "The courier put this order on a statement, so it cannot be unshipped. If it came back, record it as a return.",
     "unfulfillHasReturn": "This order has a return opened, so it cannot be unshipped.",
     "unfulfillNotShipped": "This order is not shipped right now."
   },
@@ -1071,7 +1074,7 @@
         "ref": "Statement / order",
         "with": "With",
         "from": {
-          "courier_transfer": "Accurate transfers",
+          "courier_transfer": "Courier transfers",
           "own_driver": "Our drivers’ cash",
           "shop": "The shop and transfers",
           "paid_before_shipping": "Paid before shipping",
@@ -1080,12 +1083,12 @@
           "shipping_advance": "Shipping paid in advance (Instapay)"
         },
         "totalIn": "Net in",
-        "inHelp": "What actually arrived in this period: Accurate’s transfers on the day received, from reviewed statements (after their fees), and every other order on the day it was marked paid, less refunds. Nothing is counted twice.",
-        "collected": "Collected by Accurate, not paid over",
-        "out": "Still out with Accurate",
+        "inHelp": "What actually arrived in this period: the courier’s transfers on the day received, from reviewed statements (after their fees), and every other order on the day it was marked paid, less refunds. Nothing is counted twice.",
+        "collected": "Collected by the courier, not paid over",
+        "out": "Still out with the courier",
         "ownOut": "Out with our drivers",
         "totalHeld": "Total with couriers",
-        "heldHelp": "Right now, whatever the order’s date: what Accurate collected from customers (what they took, and the shipping) that is not on a reviewed statement yet, and what is still out to collect. Accurate takes its fees off when it pays.",
+        "heldHelp": "Right now, whatever the order’s date: what the courier collected from customers (what they took, and the shipping) that is not on a reviewed statement yet, and what is still out to collect. the courier takes its fees off when it pays.",
         "state": {
           "collected": "Collected",
           "out": "Out"
@@ -1100,7 +1103,7 @@
     "backCount": "{{count}} back",
     "completed": {
       "scope": "Orders from {{from}} to {{to}}",
-      "rule": "An order is complete once it is delivered and its money is ours: Accurate's statement reviewed, our driver's cash in, or paid in the shop or in advance. Each order is in the period it was placed in, and an exchange stays on the original order, complete once the new piece is. A past period grows as statements come in.",
+      "rule": "An order is complete once it is delivered and its money is ours: the courier's statement reviewed, our driver's cash in, or paid in the shop or in advance. Each order is in the period it was placed in, and an exchange stays on the original order, complete once the new piece is. A past period grows as statements come in.",
       "net": "Completed net sales",
       "netHint": "Goods after discounts, without shipping",
       "orders": "Completed orders",
@@ -1895,7 +1898,7 @@
     "new": "New offer",
     "edit": "Edit",
     "editTitle": "Edit {{name}}",
-    "help": "Each offer and its budget. Website gifts are counted by themselves from the offer's discount in Shopify; any other gift is added on the order. A free-shipping offer counts the website orders that went out free, the delivery fees waived and what Accurate charged us for them.",
+    "help": "Each offer and its budget. Website gifts are counted by themselves from the offer's discount in Shopify; any other gift is added on the order. A free-shipping offer counts the website orders that went out free, the delivery fees waived and what the courier charged us for them.",
     "empty": "No offers yet.",
     "on": "On",
     "off": "Paused",
@@ -1924,7 +1927,7 @@
     "feesWaived": "Fees waived",
     "courierFees": "Courier charged us",
     "ordersBack": "Cancelled or back",
-    "courierFeesHelp": "Fees waived: what customers did not pay for delivery. Courier charged us: Accurate's fee on those parcels, from the statements in so far: the real cost.",
+    "courierFeesHelp": "Fees waived: what customers did not pay for delivery. Courier charged us: the courier's fee on those parcels, from the statements in so far: the real cost.",
     "showOrders": "Show orders ({{count}})",
     "hideOrders": "Hide orders",
     "noOrders": "No order has shipped free under this offer yet.",

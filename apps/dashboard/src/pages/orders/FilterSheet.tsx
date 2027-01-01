@@ -58,6 +58,7 @@ export function presetChips(filters: Filters, t: Translate): Array<{ key: string
     { key: 'cod', label: t('payment.cod'), on: filters.method !== '', set: { method: 'cod' } },
     { key: 'unpaid', label: t('paymentStatus.pending'), on: filters.paid !== '', set: { paid: 'unpaid' } },
     { key: 'accurate', label: t('orders.courier.accurate'), on: filters.delivery !== '', set: { delivery: 'accurate' } },
+    { key: 'flextock', label: t('orders.courier.flextock'), on: filters.delivery !== '', set: { delivery: 'flextock' } },
     { key: 'own', label: t('orders.courier.own'), on: filters.delivery !== '', set: { delivery: 'own' } },
     { key: 'exchange', label: t('orders.filter.exchange'), on: filters.exchange, set: { exchange: true } },
   ];
@@ -135,6 +136,7 @@ export function FilterSheet({
             t('orders.filter.deliveryAll'),
             [
               ['accurate', t('orders.courier.accurate')],
+              ['flextock', t('orders.courier.flextock')],
               ['own', t('orders.courier.own')],
             ],
             (delivery) => set({ delivery: delivery as Filters['delivery'] }),

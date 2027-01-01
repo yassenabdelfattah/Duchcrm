@@ -184,6 +184,8 @@ const BY_HINT: Record<string, string> = {
   order_already_paid: 'الطلب مدفوع، فلا يمكن تغيير مبالغه. سجّل مرتجعاً بدلاً من ذلك.',
   order_cancelled: 'الطلب ملغي ولا يمكن تعديله.',
   order_on_settlement: 'الطلب مسجّل في كشف شركة الشحن وتمت محاسبته.',
+  other_courier: 'هذه الشحنة مع شركة شحن أخرى، وليست لهذا الكشف.',
+  unknown_courier: 'شركة شحن غير معروفة.',
   order_returned: 'الطلب مرتجع ومغلق.',
   duplicate_settlement_line: 'هذا الطلب موجود بالفعل في هذا الكشف.',
   settlement_already_open: 'الكشف مفتوح للتعديل بالفعل.',

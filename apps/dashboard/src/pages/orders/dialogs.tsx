@@ -270,7 +270,7 @@ export function UnfulfillDialog({
     <Modal open title={t('orders.unfulfillTitle', { orderNumber: order.order_number })} onClose={onClose}>
       <div className="space-y-3">
         <p className="text-sm">{t('orders.unfulfillHelp')}</p>
-        {order.courier === 'accurate' ? (
+        {order.courier !== null && order.courier !== 'own' ? (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{t('orders.unfulfillAccurate')}</p>
         ) : null}
         {left ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{t('orders.unfulfillParcelBack')}</p> : null}
