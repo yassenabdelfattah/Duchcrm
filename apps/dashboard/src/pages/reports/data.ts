@@ -22,6 +22,7 @@ import {
   type GiftPiece,
 } from '../../lib/profitMath';
 import type { ProductionRun, RunLine } from '../../lib/productionMath';
+import type { VisitDay } from '../../lib/marketingMath';
 
 /** The API returns at most 1,000 rows a request; a month of order lines can be more. */
 async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
@@ -352,3 +353,38 @@ export function useMoneyIn(range: Range, enabled: boolean) {
 
 /** The day before a range, for "everything up to then". */
 export const dayBefore = (day: string) => addDays(day, -1);
+
+// --- Marketing ---------------------------------------------------------------------------------------
+
+export interface SiteTraffic {
+  visits: VisitDay[];
+  /** The Cairo day of each order placed on the website in the range, cancelled ones too. */
+  siteOrderDays: string[];
+}
+
+/** The website's sessions by day, and the orders placed on it, for a range. */
+export function useSiteTraffic(range: Range) {
+  return useLoad<SiteTraffic>(async () => {
+    const [visits, placed] = await Promise.all([
+      fetchAll<VisitDay>((a, b) =>
+        supabase.from('site_visits').select('day, sessions, source').gte('day', range.from).lte('day', range.to).order('day').range(a, b),
+      ),
+      // A day either side, then kept by Cairo's own date: summer time moves midnight.
+      fetchAll<{ created_at: string }>((a, b) =>
+        supabase
+          .from('orders')
+          .select('created_at')
+          .eq('channel', 'online')
+          .is('exchange_for_order_id', null)
+          .gte('created_at', `${addDays(range.from, -1)}T00:00:00Z`)
+          .lte('created_at', `${addDays(range.to, 1)}T23:59:59Z`)
+          .order('id')
+          .range(a, b),
+      ),
+    ]);
+    return {
+      visits,
+      siteOrderDays: placed.map((row) => cairoDate(row.created_at)).filter((day) => day >= range.from && day <= range.to),
+    };
+  }, [range.from, range.to]);
+}

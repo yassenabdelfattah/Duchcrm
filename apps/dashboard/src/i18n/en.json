@@ -1461,7 +1461,8 @@
       "returns": "Returns",
       "refusals": "Refusals",
       "courier": "With the courier",
-      "money": "Money in"
+      "money": "Money in",
+      "marketing": "Marketing"
     },
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
@@ -2094,5 +2095,34 @@
     "cashIn": "Cash in",
     "giftFund": "From the gift fund",
     "shippingCovered": "Courier shipping we cover"
+  },
+  "marketing": {
+    "roas": "Net ROAS",
+    "roasHint": "Collected ÷ ad spend",
+    "noSpend": "No ad spend recorded for these days",
+    "collected": "Collected from ads' orders",
+    "collectedHint": "{{orders}} website and DM orders, delivered and paid, without shipping",
+    "spend": "Ad spend",
+    "spendHint": "What was recorded under Costs → Ads",
+    "conversion": "Conversion rate",
+    "conversionHint": "{{orders}} website orders ÷ {{sessions}} visits",
+    "waiting": "{{orders}} more orders worth {{amount}} are not delivered and paid yet. They raise the ROAS as they land.",
+    "needSpendTitle": "Record the ad spend",
+    "needSpendHelp": "Net ROAS needs what Meta charged for these days. Type it once and it shows here.",
+    "openAds": "Open ad spend",
+    "visitorsTitle": "Website visits",
+    "visitorsAll": "{{sessions}} visits, every day counted.",
+    "visitorsSome": "{{sessions}} visits. {{known}} of {{days}} days have a count; the rate uses only those days.",
+    "sync": "Update from Shopify",
+    "syncing": "Updating...",
+    "synced": "Updated {{days}} days from Shopify.",
+    "missingScope": "Shopify has not allowed the CRM to read its analytics yet. The app needs the read_reports permission approved on the store.",
+    "syncFailed": "Could not read visits from Shopify. {{detail}}",
+    "typeTitle": "Type visits by hand",
+    "typeHelp": "A total for some days, spread evenly over them. Shopify's own count replaces it when it arrives.",
+    "sessions": "Visits",
+    "typeSave": "Save",
+    "needTotal": "Type the number of visits.",
+    "rule": "Orders placed {{from}} – {{to}}. A visit is a Shopify session."
   }
 }
