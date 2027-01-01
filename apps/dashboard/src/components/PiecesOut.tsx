@@ -243,7 +243,7 @@ export function PiecesOut() {
                             {piece.state === 'returning' || piece.state === 'back' ? (
                               <StatusPill tone={STATE_TONE[piece.state]}>{t(`pieces.state.${piece.state}`)}</StatusPill>
                             ) : (
-                              <StatusPill tone={where.tone}>{where.label}</StatusPill>
+                              <StatusPill tone={where.tone} courier={where.courier}>{where.label}</StatusPill>
                             )}
                             <span className="text-stone-500">{sinceLabel(order.stage_since, t)}</span>
                             {piece.state === 'returning' || piece.state === 'back' ? null : piece.paid ? (

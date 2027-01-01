@@ -8,6 +8,7 @@ import type {
   SelectHTMLAttributes,
 } from 'react';
 import { latinDigits } from '../lib/digits';
+import { COURIER_COLOURS, isOutsideCourier } from '../lib/couriers';
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -152,15 +153,38 @@ const STATUS_STYLES: Record<StatusTone, string> = {
   closed: 'bg-stone-100 text-stone-600',
 };
 
-export function StatusPill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
+export function StatusPill({
+  tone,
+  courier,
+  children,
+}: {
+  tone: StatusTone;
+  /** The outside courier the status names: the pill takes its colour. */
+  courier?: string | null;
+  children: ReactNode;
+}) {
   return (
     <span
       className={cx(
         'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold',
         STATUS_STYLES[tone],
       )}
+      style={isOutsideCourier(courier) ? COURIER_COLOURS[courier] : undefined}
     >
       <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+/** A courier's name in its colour. */
+export function CourierTag({ courier, children }: { courier: string | null | undefined; children: ReactNode }) {
+  if (!isOutsideCourier(courier)) return <span>{children}</span>;
+  return (
+    <span
+      className="inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold"
+      style={COURIER_COLOURS[courier]}
+    >
       {children}
     </span>
   );

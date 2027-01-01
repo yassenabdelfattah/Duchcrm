@@ -1,6 +1,7 @@
 import { cairoDatePlusDays, cairoStartOfDayISO } from '@duch/shared';
 import { addDays } from '../../lib/reportMath';
 import type { StatusTone } from '../../components/ui';
+import { isOutsideCourier } from '../../lib/couriers';
 
 /**
  * What the orders screen knows, with no React in it: the row v_order_list
@@ -103,7 +104,7 @@ export interface Filters {
   channel: string;
   method: string;
   paid: '' | 'paid' | 'unpaid';
-  delivery: '' | 'accurate' | 'own';
+  delivery: '' | 'accurate' | 'flextock' | 'own';
   period: '' | 'today' | '7' | '30' | 'range';
   /** yyyy-mm-dd, for period "range". */
   from: string;
@@ -325,12 +326,15 @@ export function sinceLabel(iso: string, t: Translate): string {
 
 export function courierName(row: OrderRow, t: Translate): string {
   if (row.courier === 'own') return row.driver_name ?? t('orders.courier.own');
-  if (row.courier === 'accurate') return t('orders.courier.accurate');
+  if (isOutsideCourier(row.courier)) return t(`orders.courier.${row.courier}`);
   return row.courier ?? '—';
 }
 
 /** The tracker line: where the order is now, in one of the five meanings, and since when. */
-export function whereNow(row: OrderRow, t: Translate): { tone: StatusTone; label: string } {
+export function whereNow(
+  row: OrderRow,
+  t: Translate,
+): { tone: StatusTone; label: string; /** The outside courier the label names. */ courier?: string | null } {
   const days = (Date.now() - new Date(row.stage_since).getTime()) / 86_400_000;
 
   switch (row.stage) {
@@ -339,7 +343,7 @@ export function whereNow(row: OrderRow, t: Translate): { tone: StatusTone; label
     case 'to_ship':
       // Booked with the courier, the parcel still here until they collect it.
       if (row.fulfillment_status === 'awaiting_pickup') {
-        return { tone: 'wait', label: t('orders.where.awaitingPickup', { courier: courierName(row, t) }) };
+        return { tone: 'wait', label: t('orders.where.awaitingPickup', { courier: courierName(row, t) }), courier: row.courier };
       }
       return { tone: 'wait', label: t('orders.where.toShip') };
     case 'on_the_road':
@@ -347,8 +351,8 @@ export function whereNow(row: OrderRow, t: Translate): { tone: StatusTone; label
         return { tone: 'wait', label: t('orders.where.withDriver', { name: courierName(row, t) }) };
       }
       return days >= COURIER_LATE_DAYS
-        ? { tone: 'back', label: t('orders.where.late', { courier: courierName(row, t) }) }
-        : { tone: 'road', label: t('orders.where.withCourier', { courier: courierName(row, t) }) };
+        ? { tone: 'back', label: t('orders.where.late', { courier: courierName(row, t) }), courier: row.courier }
+        : { tone: 'road', label: t('orders.where.withCourier', { courier: courierName(row, t) }), courier: row.courier };
     case 'delivered':
       return { tone: 'done', label: t('orders.where.delivered') };
     default:

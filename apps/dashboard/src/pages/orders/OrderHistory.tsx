@@ -165,7 +165,7 @@ export function OrderHistory({ order, onClose }: { order: OrderRow; onClose: () 
     <Modal open title={t('orders.history.title', { orderNumber: order.order_number })} onClose={onClose}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
-          <StatusPill tone={where.tone}>{where.label}</StatusPill>
+          <StatusPill tone={where.tone} courier={where.courier}>{where.label}</StatusPill>
           {order.stage !== 'cancelled' ? <span>{sinceLabel(order.stage_since, t)}</span> : null}
         </div>
 

@@ -68,7 +68,7 @@ export function OrderLine({
             </span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-600">
-            <StatusPill tone={where.tone}>{where.label}</StatusPill>
+            <StatusPill tone={where.tone} courier={where.courier}>{where.label}</StatusPill>
             {row.stage !== 'cancelled' ? <span>{sinceLabel(row.stage_since, t)}</span> : null}
             {owesNothing ? null : row.payment_status === 'paid' ? (
               <span className="font-semibold text-emerald-700">{t('paymentStatus.paid')}</span>

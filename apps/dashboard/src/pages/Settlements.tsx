@@ -32,6 +32,8 @@ import {
 import { CombinedStatements } from '../components/CombinedStatements';
 import { StatementRefunds } from '../components/StatementRefunds';
 import { Handover } from '../components/Handover';
+import { OUTSIDE_COURIERS, rememberedCourier, type OutsideCourier } from '../lib/couriers';
+import { CourierTag, Select } from '../components/ui';
 
 interface ParcelPreview {
   found: boolean;
@@ -85,6 +87,7 @@ const ALL_OUTCOMES = [
 
 interface SettlementRow {
   id: string;
+  courier: string | null;
   reference: string | null;
   statement_date: string | null;
   received_at: string | null;
@@ -139,6 +142,7 @@ interface AwaitingRow {
   days_waiting: number;
   customer_name: string | null;
   fulfillment_status: string;
+  courier?: string | null;
 }
 
 export function Settlements() {
@@ -252,6 +256,7 @@ export function Settlements() {
                     <span className="tabular text-sm font-extrabold">
                       {row.reference ?? '—'}
                     </span>
+                    {row.courier ? <CourierTag courier={row.courier}>{t(`orders.courier.${row.courier}`)}</CourierTag> : null}
                     <Badge tone={row.status === 'draft' ? 'warn' : 'good'}>
                       {t(`settlements.${row.status}`)}
                     </Badge>
@@ -410,6 +415,7 @@ function NewSettlementDialog({
   const [statementDate, setStatementDate] = useState(today);
   const [receivedAt, setReceivedAt] = useState(today);
   const [netReceived, setNetReceived] = useState('');
+  const [courier, setCourier] = useState<OutsideCourier>(rememberedCourier);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -428,6 +434,7 @@ function NewSettlementDialog({
     const { data, error } = await supabase
       .from('courier_settlements')
       .insert({
+        courier,
         reference: reference || null,
         statement_date: statementDate || null,
         received_at: receivedAt || null,
@@ -447,6 +454,15 @@ function NewSettlementDialog({
   return (
     <Modal open title={t('settlements.newTitle')} onClose={onClose}>
       <div className="space-y-3">
+        <Field label={t('settlements.courier')}>
+          <Select value={courier} onChange={(e) => setCourier(e.target.value as OutsideCourier)}>
+            {OUTSIDE_COURIERS.map((key) => (
+              <option key={key} value={key}>
+                {t(`orders.courier.${key}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label={t('settlements.reference')} hint={t('settlements.referenceHelp')}>
           <Input value={reference} onChange={(e) => setReference(e.target.value)} dir="ltr" />
         </Field>
@@ -545,7 +561,7 @@ function SettlementDetail({
       // you are chasing what has not been paid for yet.
       supabase
         .from('v_awaiting_settlement')
-        .select('order_id, order_number, tracking_number, cod_amount_egp, days_waiting, customer_name, fulfillment_status')
+        .select('order_id, order_number, tracking_number, cod_amount_egp, days_waiting, customer_name, fulfillment_status, courier')
         .order('days_waiting', { ascending: false })
         .limit(100),
     ]);
@@ -558,7 +574,8 @@ function SettlementDetail({
     setGifts((given.data ?? []) as OfferGift[]);
     setProducts((productRows.data ?? []) as ProductRow[]);
     setBreakdown((breakdownRow.data ?? null) as Breakdown | null);
-    setOpenOrders((waiting.data ?? []) as AwaitingRow[]);
+    // Only this statement's courier's parcels can go on it.
+    setOpenOrders(((waiting.data ?? []) as AwaitingRow[]).filter((parcel) => !row?.courier || !parcel.courier || parcel.courier === row.courier));
     setSettlementNote(row?.note ?? '');
   }, [settlementId]);
 
@@ -654,7 +671,7 @@ function SettlementDetail({
 
     let cancelled = false;
     supabase
-      .rpc('lookup_shipment_for_settlement', { p_tracking: tracking })
+      .rpc('lookup_shipment_for_settlement', { p_tracking: tracking, p_courier: header?.courier ?? null })
       .then(({ data }) => {
         if (cancelled) return;
         const found = (data ?? null) as ParcelPreview | null;
@@ -825,6 +842,7 @@ function SettlementDetail({
             {t('settlements.receivedAt')}: {header.received_at ? formatDate(header.received_at, locale) : '—'}
           </p>
         </div>
+        {header.courier ? <CourierTag courier={header.courier}>{t(`orders.courier.${header.courier}`)}</CourierTag> : null}
         <Badge tone={isDraft ? 'warn' : 'good'}>{t(`settlements.${header.status}`)}</Badge>
         <div className="ms-auto flex flex-wrap gap-2">
           <Button variant="secondary" className="min-h-9 text-xs" onClick={() => setEditingDetails(true)}>

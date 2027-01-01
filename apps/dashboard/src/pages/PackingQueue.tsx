@@ -25,6 +25,8 @@ import { PackingSlip, type SlipOrder } from '../components/PackingSlip';
 import { ScanButton } from '../components/ScanButton';
 import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { CustomerSignals, type CustomerSignalsData } from '../components/CustomerSignals';
+import { COURIER_COLOURS, isOutsideCourier, OUTSIDE_COURIERS, rememberCourier, rememberedCourier, type OutsideCourier } from '../lib/couriers';
+import { CourierTag } from '../components/ui';
 
 type FulfillmentStatus =
   | 'awaiting_confirmation'
@@ -202,6 +204,9 @@ export function PackingQueue() {
     return true;
   }
 
+  // The courier the next parcel is booked with; the last one used, to begin with.
+  const [bookingCourier, setBookingCourier] = useState<OutsideCourier>(rememberedCourier);
+
   async function ship(row: QueueRow) {
     const code = (tracking[row.order_id] ?? row.tracking_number ?? '').trim();
     if (!code) {
@@ -209,7 +214,7 @@ export function PackingQueue() {
       return;
     }
     const shipped = await run(row, () =>
-      supabase.rpc('ship_order', { p_order_id: row.order_id, p_tracking_number: code }),
+      supabase.rpc('ship_order', { p_order_id: row.order_id, p_tracking_number: code, p_courier: bookingCourier }),
     );
     if (shipped) {
       setTracking((current) => {
@@ -400,7 +405,12 @@ export function PackingQueue() {
               {booked ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg bg-stone-50 px-3 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs text-stone-500">{t('queue.shipmentNumber')}</p>
+                    <p className="text-xs text-stone-500">
+                      {t('queue.shipmentNumber')}{' '}
+                      {isOutsideCourier(row.courier) ? (
+                        <CourierTag courier={row.courier}>{t(`orders.courier.${row.courier}`)}</CourierTag>
+                      ) : null}
+                    </p>
                     <p className="tabular text-base font-extrabold" dir="ltr">
                       {row.tracking_number ?? '—'}
                     </p>
@@ -493,6 +503,28 @@ export function PackingQueue() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-extrabold">{t('queue.title')}</h1>
+        {/* Which courier the next parcels are booked with. */}
+        <div className="flex items-center gap-1.5" role="group" aria-label={t('queue.bookWith')}>
+          <span className="text-xs text-stone-500">{t('queue.bookWith')}</span>
+          {OUTSIDE_COURIERS.map((courier) => (
+            <button
+              key={courier}
+              type="button"
+              aria-pressed={bookingCourier === courier}
+              onClick={() => {
+                setBookingCourier(courier);
+                rememberCourier(courier);
+              }}
+              className={cx(
+                'rounded-full px-3 py-1 text-xs font-bold ring-1 ring-duch-line',
+                bookingCourier === courier ? '' : 'bg-white text-stone-500',
+              )}
+              style={bookingCourier === courier ? COURIER_COLOURS[courier] : undefined}
+            >
+              {t(`orders.courier.${courier}`)}
+            </button>
+          ))}
+        </div>
         <span className="tabular rounded-full bg-duch-ink px-2 py-0.5 text-xs font-semibold text-white">
           {toShip.length}
         </span>

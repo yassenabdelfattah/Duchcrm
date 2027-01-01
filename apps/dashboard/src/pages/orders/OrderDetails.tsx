@@ -8,6 +8,7 @@ import { Badge, Button, Code, StatusPill } from '../../components/ui';
 import { CustomerSignals, type CustomerSignalsData } from '../../components/CustomerSignals';
 import { OrderGifts } from './OrderGifts';
 import { ShippingAdvance } from './ShippingAdvance';
+import { CourierTag } from '../../components/ui';
 import {
   RETURNABLE,
   courierName,
@@ -140,7 +141,7 @@ export function OrderDetails({
           {row.tracking_number ? (
             <>
               <p className="text-xs text-stone-500">
-                {t('orders.shipmentWith', { courier: courierName(row, t) })}
+                <CourierTag courier={row.courier}>{t('orders.shipmentWith', { courier: courierName(row, t) })}</CourierTag>
               </p>
               <span className="flex items-center gap-2">
                 <Code className="text-base font-extrabold">{row.tracking_number}</Code>
