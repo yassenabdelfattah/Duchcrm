@@ -26,6 +26,8 @@ export interface MessageProduct {
   exchanged_back?: boolean | null;
   /** A piece of a refund paid out of the statement's money: a minus row, worth the refund. */
   refunded_back?: boolean | null;
+  /** Parcels among these pieces whose shipping the customer paid in advance: a note beside the product. */
+  prepaid_parcels?: string[] | null;
 }
 
 export interface MessageLine {
@@ -40,7 +42,16 @@ export interface MessageLine {
   customer_shipping_egp?: number | null;
   /** On an exchange's replacement: what the piece sent back paid of it. */
   exchange_credit_egp?: number | null;
+  /**
+   * On a handover: shipping the customer paid in advance for this parcel that
+   * is not in this money - it was handed over on its own. It paid the
+   * courier's fee all the same, so the fee is not ours to cover.
+   */
+  prepaid_apart_egp?: number | null;
 }
+
+/** The shipping a customer paid for a parcel: at the door, and in advance where that is handed over apart. */
+const shippingPaid = (line: MessageLine) => Number(line.customer_shipping_egp ?? 0) + Number(line.prepaid_apart_egp ?? 0);
 
 /** Money without the currency and the .00: easier to read in a chat message. */
 const PLAIN_NUMBER = new Intl.NumberFormat('en-EG', { maximumFractionDigits: 2 });
@@ -111,11 +122,12 @@ export function accountantMessage(
   }
 
   // One line per product, whatever prices it sold at.
-  const byProduct = new Map<string, { quantity: number; total: number }>();
+  const byProduct = new Map<string, { quantity: number; total: number; parcels: string[] }>();
   for (const p of products) {
-    const row = byProduct.get(p.title) ?? { quantity: 0, total: 0 };
+    const row = byProduct.get(p.title) ?? { quantity: 0, total: 0, parcels: [] };
     row.quantity += Number(p.quantity);
     row.total += Number(p.total_egp);
+    for (const parcel of p.prepaid_parcels ?? []) if (!row.parcels.includes(parcel)) row.parcels.push(parcel);
     byProduct.set(p.title, row);
   }
   for (const [title, row] of byProduct) {
@@ -123,6 +135,8 @@ export function accountantMessage(
     // A piece swapped for the same product at the same price: nothing to write down.
     if (row.quantity === 0 && cents(row.total) === 0) continue;
     out.push(`${title} * ${row.quantity} = ${n(row.total)}`);
+    // The small note the owner asked for (2027-01-02): which parcel's shipping was paid ahead.
+    if (row.parcels.length > 0) out.push(`(${t('settlements.prepaidParcel')} ${row.parcels.join(', ')})`);
     out.push(RULE);
   }
   const productsTotal = listed;
@@ -160,6 +174,7 @@ export function accountantMessage(
   let returnFees = 0;
   let shippingFees = 0;
   let shippingDifference = 0;
+  let prepaidApart = 0;
   const statementCharges: { label: string; amount: number }[] = [];
   for (const line of lines) {
     if (line.outcome === 'adjustment') {
@@ -167,8 +182,9 @@ export function accountantMessage(
         label: line.note ?? t('settlementOutcome.adjustment'),
         amount: Number(line.fee_egp) - Number(line.collected_egp),
       });
-    } else if (line.outcome === 'delivered' && Number(line.customer_shipping_egp) > 0) {
-      shippingDifference += Number(line.fee_egp) - Number(line.customer_shipping_egp);
+    } else if (line.outcome === 'delivered' && shippingPaid(line) > 0) {
+      shippingDifference += Number(line.fee_egp) - shippingPaid(line);
+      prepaidApart += Number(line.prepaid_apart_egp ?? 0);
     } else if (line.outcome === 'delivered') {
       shippingFees += Number(line.fee_egp);
     } else {
@@ -196,6 +212,8 @@ export function accountantMessage(
 
   const charges = [
     { label: t('settlements.shippingLosses'), amount: cents(returnFees) },
+    // The courier kept its fee out of the goods; the customer's advance for it was handed over apart.
+    { label: t('settlements.prepaidApart'), amount: cents(prepaidApart) },
     ...(funded ? [] : [{ label: t('settlements.shippingFees'), amount: cents(shippingFees) }]),
     ...statementCharges,
     ...(funded
@@ -266,7 +284,7 @@ export function accountantMessage(
 /**
  * What is put in beside the cash on a funded handover: the offer gifts among
  * the products (and any named besides), per offer, and the shipping the
- * courier charged above what customers paid at the door.
+ * courier charged above what customers paid for it, at the door or in advance.
  */
 export function putInBeside(
   products: MessageProduct[],
@@ -281,7 +299,7 @@ export function putInBeside(
   let shipping = 0;
   for (const line of lines) {
     if (line.outcome !== 'delivered') continue;
-    shipping += Number(line.customer_shipping_egp) > 0 ? Number(line.fee_egp) - Number(line.customer_shipping_egp) : Number(line.fee_egp);
+    shipping += shippingPaid(line) > 0 ? Number(line.fee_egp) - shippingPaid(line) : Number(line.fee_egp);
   }
   const gifts = [...byOffer].map(([offer, amount]) => ({ offer, amount: cents(amount) })).filter((gift) => gift.amount !== 0);
   return { gifts, giftFund: cents(gifts.reduce((sum, gift) => sum + gift.amount, 0)), shipping: cents(shipping) };
