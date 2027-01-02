@@ -16,6 +16,7 @@ import { PackingQueue } from './pages/PackingQueue';
 import { Pending } from './pages/Pending';
 import { Reports } from './pages/Reports';
 import { Offers } from './pages/Offers';
+import { Account } from './pages/Account';
 import { Log } from './pages/Log';
 import { Returns } from './pages/Returns';
 import { Settlements } from './pages/Settlements';
@@ -135,6 +136,7 @@ function RefineApp() {
             <Route path="/products" element={<Navigate to="/stock" replace />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/offers" element={<Offers />} />
+            <Route path="/account" element={<Account />} />
             <Route path="/log" element={<Log />} />
             <Route path="/sync" element={<SyncIssues />} />
             <Route path="/staff" element={<Staff />} />

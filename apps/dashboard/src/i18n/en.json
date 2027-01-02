@@ -30,7 +30,8 @@
     "on": "On",
     "off": "Off",
     "log": "Log",
-    "offers": "Offers"
+    "offers": "Offers",
+    "account": "Duch account"
   },
   "auth": {
     "signIn": "Sign in",
@@ -2130,5 +2131,42 @@
     "typeSave": "Save",
     "needTotal": "Type the number of visits.",
     "rule": "Orders placed {{from}} – {{to}}. A visit is a Shopify session."
+  },
+  "account": {
+    "title": "Duch account",
+    "help": "What should be in the bank account you keep for Duch, and why. Sales fill themselves from the handover list; you type the gift money the accountant gives and the expenses you paid.",
+    "sales": "Sales money to hand over",
+    "giftLeft": "Gift money left",
+    "expensesOwed": "Expenses I paid, not paid back yet",
+    "expected": "Should be in the account",
+    "counted": "Actually in the account",
+    "countedOn": "Actually in the account ({{day}})",
+    "matches": "It matches",
+    "extra": "Extra in the account, not explained",
+    "short": "Missing from the account",
+    "extraHelp": "Money the CRM cannot name yet: a sale or transfer not recorded, an expense or gift money not typed here, or rows already handed over that are still open.",
+    "countLabel": "What is in the account now",
+    "countSave": "Save the count",
+    "salesTitle": "Sales money to hand over",
+    "salesHelp": "Everything that came in and is on no handover yet. Closing a handover takes its rows out of here.",
+    "showRows": "Show the {{count}} rows",
+    "hideRows": "Hide the rows",
+    "toHandover": "Open the handover",
+    "giftTitle": "Gift money from the accountant",
+    "giftHelp": "Given {{given}} · taken by handovers {{used}}. Each handover's gift share comes out by itself.",
+    "giftPlaceholder": "January gifts, say",
+    "expensesTitle": "Expenses I paid, to get back",
+    "expensesHelp": "Paid for Duch out of this account. They come off until the accountant pays them back.",
+    "expensePlaceholder": "Flyers, clothing tags...",
+    "day": "Day",
+    "description": "What for",
+    "add": "Add",
+    "none": "Nothing recorded.",
+    "needDescription": "Say what it is for.",
+    "paidBack": "Paid back",
+    "notPaidBack": "Not paid back",
+    "paidBackOn": "paid back {{day}}",
+    "remove": "Remove",
+    "countsTitle": "Earlier counts"
   }
 }

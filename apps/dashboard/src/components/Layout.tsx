@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useGetIdentity, useLogout } from '@refinedev/core';
 import {
+  Landmark,
   Boxes,
   Gift,
   ChartColumn,
@@ -56,12 +57,14 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/log', labelKey: 'nav.log', permissions: ['reports.read', 'stock.adjust'], icon: History },
   { to: '/offers', labelKey: 'nav.offers', permissions: ['reports.read'], icon: Gift },
   { to: '/settlements', labelKey: 'nav.settlements', permissions: ['settlements.manage'], icon: Wallet },
+  // The owner's own account: the same people who see profit.
+  { to: '/account', labelKey: 'nav.account', permissions: ['profit.view'], icon: Landmark },
   { to: '/sync', labelKey: 'nav.sync', permissions: ['sync.manage'], icon: RefreshCw },
   { to: '/staff', labelKey: 'nav.staff', permissions: ['staff.manage'], icon: Users },
 ];
 
 /** The desktop menu keeps the order people know: home first. */
-const DESKTOP_ORDER = ['/', '/sell', '/orders', '/queue', '/returns', '/stock', '/reports', '/offers', '/log', '/settlements', '/sync', '/staff'];
+const DESKTOP_ORDER = ['/', '/sell', '/orders', '/queue', '/returns', '/stock', '/reports', '/offers', '/log', '/settlements', '/account', '/sync', '/staff'];
 
 const BASE_TITLE = 'دش - نظام الإدارة';
 
