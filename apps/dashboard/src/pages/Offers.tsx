@@ -4,7 +4,7 @@ import { useGetIdentity } from '@refinedev/core';
 import { can, cairoDate, formatDate, formatEGP } from '@duch/shared';
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
-import { offerWarning, type GiftState, type OfferBudget, type OfferGift, type OfferShippingOrder } from '../lib/offers';
+import { offerWarning, type GiftState, type OfferBudget, type OfferGift, type OfferMonth, type OfferShippingOrder } from '../lib/offers';
 import type { StaffIdentity } from '../providers/authProvider';
 import { useLocale } from '../i18n';
 import {
@@ -44,19 +44,21 @@ export function Offers() {
   const [offers, setOffers] = useState<OfferBudget[] | null>(null);
   const [gifts, setGifts] = useState<OfferGift[]>([]);
   const [shipped, setShipped] = useState<OfferShippingOrder[]>([]);
+  const [months, setMonths] = useState<OfferMonth[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<OfferBudget | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [switching, setSwitching] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [budgets, given, free] = await Promise.all([
-      supabase.from('v_offer_budget').select('*').order('starts_on', { ascending: false }),
+    const [budgets, given, free, past] = await Promise.all([
+      supabase.from('v_offer_budget_month').select('*').order('starts_on', { ascending: false }),
       supabase.from('v_offer_gifts').select('*').order('ordered_on', { ascending: false }).limit(1000),
       supabase.from('v_offer_shipping').select('*').order('ordered_on', { ascending: false }).limit(2000),
+      supabase.from('v_offer_months').select('*').order('month', { ascending: false }),
     ]);
-    if (budgets.error || given.error || free.error) {
-      setError(arabicError((budgets.error ?? given.error ?? free.error)!));
+    if (budgets.error || given.error || free.error || past.error) {
+      setError(arabicError((budgets.error ?? given.error ?? free.error ?? past.error)!));
       setOffers([]);
       return;
     }
@@ -64,6 +66,7 @@ export function Offers() {
     setOffers(list);
     setGifts((given.data ?? []) as OfferGift[]);
     setShipped((free.data ?? []) as OfferShippingOrder[]);
+    setMonths((past.data ?? []) as OfferMonth[]);
     setOpen((current) => current ?? list.find((offer) => offer.is_active)?.offer_id ?? list[0]?.offer_id ?? null);
   }, []);
 
@@ -108,10 +111,14 @@ export function Offers() {
         offers.map((offer) => {
           const level = offerWarning(offer);
           const share = Number(offer.budget_egp) > 0 ? Math.min(1, Number(offer.used_egp) / Number(offer.budget_egp)) : 0;
-          const own = gifts.filter((gift) => gift.offer_id === offer.offer_id);
+          // The card is this month's; the months before are listed under it.
+          const all = gifts.filter((gift) => gift.offer_id === offer.offer_id);
+          const own = all.filter((gift) => gift.ordered_on >= offer.month);
           const isOpen = open === offer.offer_id;
           const isShipping = offer.kind === 'free_shipping';
-          const orders = shipped.filter((order) => order.offer_id === offer.offer_id);
+          const allOrders = shipped.filter((order) => order.offer_id === offer.offer_id);
+          const orders = allOrders.filter((order) => order.ordered_on >= offer.month);
+          const earlier = months.filter((row) => row.offer_id === offer.offer_id && row.month < offer.month);
           const hasBudget = Number(offer.budget_egp) > 0;
           return (
             <Card key={offer.offer_id} className="space-y-3">
@@ -154,6 +161,10 @@ export function Offers() {
                   {formatDate(offer.starts_on, locale)}
                   {offer.ends_on ? ` – ${formatDate(offer.ends_on, locale)}` : ''}
                 </bdi>
+              </p>
+
+              <p className="text-sm font-bold">
+                {monthName(offer.month, locale)} <span className="text-xs font-normal text-stone-500">{t('offers.monthRestarts')}</span>
               </p>
 
               {/* How much of the budget is gone. */}
@@ -215,75 +226,17 @@ export function Offers() {
                 orders.length === 0 ? (
                   <p className="text-sm text-stone-500">{t('offers.noOrders')}</p>
                 ) : (
-                  <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
-                    {orders.map((order) => (
-                      <li key={order.order_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                        <Link
-                          to={`/orders?q=${encodeURIComponent(order.order_number)}`}
-                          className="font-semibold underline decoration-stone-300 underline-offset-2"
-                        >
-                          <Code>{order.order_number}</Code>
-                        </Link>
-                        <span className="min-w-[12rem] flex-1">
-                          <bdi className="block">{order.customer_name ?? '—'}</bdi>
-                          <span className="block text-xs text-stone-500">
-                            {[
-                              formatDate(order.ordered_on, locale),
-                              t('offers.goods', { amount: money(order.goods_egp) }),
-                              order.courier_fee_egp !== null
-                                ? t('offers.courierCharged', { amount: money(order.courier_fee_egp) })
-                                : t('offers.noStatementYet'),
-                            ].join(' · ')}
-                          </span>
-                        </span>
-                        <StatusPill tone={GIFT_TONE[order.state]}>{t(`offers.state.${order.state}`)}</StatusPill>
-                        <span
-                          className={cx(
-                            'tabular w-24 text-end font-bold',
-                            (order.state === 'cancelled' || order.state === 'returned') && 'text-stone-400 line-through',
-                          )}
-                        >
-                          {money(order.waived_egp)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <OrderRows orders={orders} />
                 )
               ) : isOpen ? (
                 own.length === 0 ? (
                   <p className="text-sm text-stone-500">{t('offers.noGifts')}</p>
                 ) : (
-                  <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
-                    {own.map((gift) => (
-                      <li key={gift.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                        <Link
-                          to={`/orders?q=${encodeURIComponent(gift.order_number)}`}
-                          className="font-semibold underline decoration-stone-300 underline-offset-2"
-                        >
-                          <Code>{gift.order_number}</Code>
-                        </Link>
-                        <span className="min-w-[12rem] flex-1">
-                          <bdi className="block">{gift.gift_title ?? t('offers.giftUnnamed')}</bdi>
-                          <span className="block text-xs text-stone-500">
-                            {[formatDate(gift.ordered_on, locale), gift.customer_name, t(gift.source === 'shopify' ? 'offers.fromShopify' : 'offers.byHand')]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </span>
-                        <StatusPill tone={GIFT_TONE[gift.state]}>{t(`offers.state.${gift.state}`)}</StatusPill>
-                        <span
-                          className={cx(
-                            'tabular w-24 text-end font-bold',
-                            (gift.state === 'cancelled' || gift.state === 'returned') && 'text-stone-400 line-through',
-                          )}
-                        >
-                          {money(gift.value_egp)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <GiftRows gifts={own} />
                 )
               ) : null}
+
+              <PastMonths offer={offer} months={earlier} gifts={all} orders={allOrders} />
             </Card>
           );
         })
@@ -300,6 +253,153 @@ export function Offers() {
           }}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** The orders a free-shipping offer covered, one to a row. */
+function OrderRows({ orders }: { orders: OfferShippingOrder[] }) {
+  const { t, locale } = useLocale();
+  const money = (value: number) => formatEGP(Number(value), locale);
+  return (
+    <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
+      {orders.map((order) => (
+        <li key={order.order_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+          <Link
+            to={`/orders?q=${encodeURIComponent(order.order_number)}`}
+            className="font-semibold underline decoration-stone-300 underline-offset-2"
+          >
+            <Code>{order.order_number}</Code>
+          </Link>
+          <span className="min-w-[12rem] flex-1">
+            <bdi className="block">{order.customer_name ?? '—'}</bdi>
+            <span className="block text-xs text-stone-500">
+              {[
+                formatDate(order.ordered_on, locale),
+                t('offers.goods', { amount: money(order.goods_egp) }),
+                order.courier_fee_egp !== null
+                  ? t('offers.courierCharged', { amount: money(order.courier_fee_egp) })
+                  : t('offers.noStatementYet'),
+              ].join(' · ')}
+            </span>
+          </span>
+          <StatusPill tone={GIFT_TONE[order.state]}>{t(`offers.state.${order.state}`)}</StatusPill>
+          <span
+            className={cx(
+              'tabular w-24 text-end font-bold',
+              (order.state === 'cancelled' || order.state === 'returned') && 'text-stone-400 line-through',
+            )}
+          >
+            {money(order.waived_egp)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The gifts an offer gave, one to a row. */
+function GiftRows({ gifts }: { gifts: OfferGift[] }) {
+  const { t, locale } = useLocale();
+  const money = (value: number) => formatEGP(Number(value), locale);
+  return (
+    <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
+      {gifts.map((gift) => (
+        <li key={gift.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+          <Link
+            to={`/orders?q=${encodeURIComponent(gift.order_number)}`}
+            className="font-semibold underline decoration-stone-300 underline-offset-2"
+          >
+            <Code>{gift.order_number}</Code>
+          </Link>
+          <span className="min-w-[12rem] flex-1">
+            <bdi className="block">{gift.gift_title ?? t('offers.giftUnnamed')}</bdi>
+            <span className="block text-xs text-stone-500">
+              {[formatDate(gift.ordered_on, locale), gift.customer_name, t(gift.source === 'shopify' ? 'offers.fromShopify' : 'offers.byHand')]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </span>
+          <StatusPill tone={GIFT_TONE[gift.state]}>{t(`offers.state.${gift.state}`)}</StatusPill>
+          <span
+            className={cx(
+              'tabular w-24 text-end font-bold',
+              (gift.state === 'cancelled' || gift.state === 'returned') && 'text-stone-400 line-through',
+            )}
+          >
+            {money(gift.value_egp)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "ديسمبر 2026", in Latin digits like every other number here. */
+function monthName(month: string, locale: 'ar' | 'en'): string {
+  return new Intl.DateTimeFormat(`${locale === 'ar' ? 'ar-EG' : 'en-GB'}-u-nu-latn`, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${month.slice(0, 7)}-01T00:00:00Z`))
+    .replace(/[\u200e\u200f]/g, '');
+}
+
+/**
+ * The months before this one (the owner, 2027-01-02): what each used of the
+ * budget, opening to the orders behind it. The budget shown is the offer's
+ * own, as it is set now.
+ */
+function PastMonths({
+  offer,
+  months,
+  gifts,
+  orders,
+}: {
+  offer: OfferBudget;
+  months: OfferMonth[];
+  gifts: OfferGift[];
+  orders: OfferShippingOrder[];
+}) {
+  const { t, locale } = useLocale();
+  const [open, setOpen] = useState<string | null>(null);
+  const money = (value: number) => formatEGP(Number(value), locale);
+  if (months.length === 0) return null;
+  const isShipping = offer.kind === 'free_shipping';
+  const hasBudget = Number(offer.budget_egp) > 0;
+
+  return (
+    <div className="space-y-2 border-t border-duch-line pt-3">
+      <h3 className="text-xs font-bold text-stone-500">{t('offers.pastMonths')}</h3>
+      <ul className="space-y-2">
+        {months.map((row) => {
+          const key = row.month.slice(0, 7);
+          const isOpen = open === key;
+          const monthGifts = gifts.filter((gift) => gift.ordered_on.slice(0, 7) === key);
+          const monthOrders = orders.filter((order) => order.ordered_on.slice(0, 7) === key);
+          return (
+            <li key={key} className="rounded-lg bg-stone-50">
+              <button
+                type="button"
+                onClick={() => setOpen(isOpen ? null : key)}
+                aria-expanded={isOpen}
+                className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-start text-sm"
+              >
+                <span className="min-w-[8rem] flex-1 font-bold">{monthName(row.month, locale)}</span>
+                <span className="text-xs text-stone-500">
+                  {t(isShipping ? 'offers.monthOrders' : 'offers.monthGifts', { count: row.gifts, back: row.gifts_back })}
+                </span>
+                <span className="tabular font-bold">
+                  {money(row.used_egp)}
+                  {hasBudget ? <span className="font-normal text-stone-500"> {t('offers.ofBudget', { budget: money(offer.budget_egp) })}</span> : null}
+                </span>
+              </button>
+              {isOpen ? (
+                <div className="bg-white px-1 pb-1">
+                  {isShipping ? <OrderRows orders={monthOrders} /> : <GiftRows gifts={monthGifts} />}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

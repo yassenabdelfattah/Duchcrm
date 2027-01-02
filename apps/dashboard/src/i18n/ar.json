@@ -2003,7 +2003,11 @@
     "freeShippingAdded": "اتعلّم شحن مجاني",
     "freeShippingRemoved": "اتشال الشحن المجاني",
     "paysShipping": "العميل بيدفع شحن على الأوردر ده، يبقى مش مجاني",
-    "noFreeShippingOffer": "مكانش فيه عرض شحن مجاني شغال يوم الأوردر ده"
+    "noFreeShippingOffer": "مكانش فيه عرض شحن مجاني شغال يوم الأوردر ده",
+    "pastMonths": "الشهور السابقة",
+    "monthRestarts": "· الميزانية تبدأ من جديد أول كل شهر",
+    "monthGifts": "{{count}} هدية · {{back}} رجعت",
+    "monthOrders": "{{count}} طلب · {{back}} رجع"
   },
   "batchMoney": {
     "title": "فلوس الدفعة · {{name}}",

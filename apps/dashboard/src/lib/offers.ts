@@ -1,5 +1,5 @@
 /**
- * Offers and their gifts, as v_offer_budget and v_offer_gifts give them
+ * Offers and their gifts, as v_offer_budget_month and v_offer_gifts give them
  * (20261216090000_offers.sql), and the one rule for when an offer's budget
  * needs someone to look: the home screen and the offers page say the same.
  */
@@ -23,6 +23,21 @@ export interface OfferBudget {
   /** gift: pieces given free. free_shipping: delivery fees waived, one per order. */
   kind: 'gift' | 'free_shipping';
   /** Free shipping: what the courier charged for those parcels, on statements so far. */
+  courier_fees_egp: number;
+  /** The first day of the Cairo month these figures are for (v_offer_budget_month). */
+  month: string;
+}
+
+/** One of an offer's months: what the orders placed in it used (v_offer_months). */
+export interface OfferMonth {
+  offer_id: string;
+  month: string;
+  used_egp: number;
+  pending_egp: number;
+  paid_egp: number;
+  gifts: number;
+  gifts_back: number;
+  top_gift_egp: number;
   courier_fees_egp: number;
 }
 
