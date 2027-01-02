@@ -2003,7 +2003,11 @@
     "freeShippingAdded": "Marked as free shipping",
     "freeShippingRemoved": "Free shipping taken off",
     "paysShipping": "The customer pays shipping on this order, so it is not free",
-    "noFreeShippingOffer": "No free-shipping offer was running on the day of this order"
+    "noFreeShippingOffer": "No free-shipping offer was running on the day of this order",
+    "pastMonths": "Previous months",
+    "monthRestarts": "· the budget starts again on the 1st",
+    "monthGifts": "{{count}} gifts · {{back}} given back",
+    "monthOrders": "{{count}} orders · {{back}} came back"
   },
   "batchMoney": {
     "title": "Batch money · {{name}}",

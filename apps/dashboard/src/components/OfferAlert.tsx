@@ -19,7 +19,7 @@ export function OfferAlert() {
   useEffect(() => {
     let cancelled = false;
     supabase
-      .from('v_offer_budget')
+      .from('v_offer_budget_month')
       .select('*')
       .eq('is_active', true)
       .then(({ data }) => {
