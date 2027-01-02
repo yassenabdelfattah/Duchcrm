@@ -473,7 +473,9 @@
     "refundedBack": "Returned, refunded",
     "refundsPaid": "Refunds paid to customers",
     "afterRefunds": "Left after refunds",
-    "courier": "Courier"
+    "courier": "Courier",
+    "prepaidParcel": "Shipping paid in advance, parcel",
+    "prepaidApart": "Shipping paid in advance (handed over separately)"
   },
   "settlementOutcome": {
     "delivered": "Delivered and collected",

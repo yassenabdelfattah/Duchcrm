@@ -473,7 +473,9 @@
     "refundedBack": "مرتجع مدفوع",
     "refundsPaid": "مرتجعات مدفوعة للعملاء",
     "afterRefunds": "الصافي بعد المرتجعات",
-    "courier": "شركة الشحن"
+    "courier": "شركة الشحن",
+    "prepaidParcel": "شحن مدفوع مقدمًا، شحنة",
+    "prepaidApart": "شحن مدفوع مقدمًا (تم تسليمه منفصلًا)"
   },
   "settlementOutcome": {
     "delivered": "تم التسليم والتحصيل",

@@ -84,6 +84,36 @@ async function readDetails(items: HandoverItem[]): Promise<HandoverDetails> {
     inChunks<NonNullable<HandoverDetails['orderGifts']>[number]>('v_offer_gifts', 'order_id', orderIds),
   ]);
 
+  // Parcels whose shipping the customer paid in advance: the advance is put on
+  // their line, and the parcel's number beside the products it carried.
+  const lineOrders = [...new Set(lines.filter((line) => line.outcome === 'delivered' && line.order_id).map((line) => line.order_id as string))];
+  const prepaidOrders = (
+    await Promise.all(
+      chunks(lineOrders).map((part) =>
+        readAll<{ id: string; shipping_prepaid_egp: number; shipping_egp: number }>((a, b) =>
+          supabase.from('orders').select('id, shipping_prepaid_egp, shipping_egp').in('id', part).gt('shipping_prepaid_egp', 0).order('id').range(a, b),
+        ),
+      ),
+    )
+  ).flat();
+  if (prepaidOrders.length > 0) {
+    const prepaidOf = new Map(prepaidOrders.map((row) => [row.id, Math.min(Number(row.shipping_prepaid_egp), Number(row.shipping_egp))]));
+    const pieces = await inChunks<{ order_id: string; title: string }>('order_line_items', 'order_id', [...prepaidOf.keys()]);
+    for (const line of lines) {
+      const prepaid = line.outcome === 'delivered' && line.order_id ? prepaidOf.get(line.order_id) : undefined;
+      if (!prepaid) continue;
+      line.shipping_prepaid_egp = prepaid;
+      if (!line.tracking_number) continue;
+      const titles = new Set(pieces.filter((piece) => piece.order_id === line.order_id).map((piece) => piece.title));
+      for (const title of titles) {
+        const row = statementProducts.find(
+          (product) => product.settlement_id === line.settlement_id && product.title === title && !product.exchanged_back && !product.refunded_back,
+        );
+        if (row) row.prepaid_parcels = [...(row.prepaid_parcels ?? []), line.tracking_number];
+      }
+    }
+  }
+
   const goodsOf = new Map(breakdowns.map((row) => [row.settlement_id, Number(row.goods_egp)]));
   return {
     statements: headers.map((row) => ({
@@ -211,7 +241,9 @@ export function Handover({ onClose }: { onClose: () => void }) {
         total_egp: 0,
         exchanged_back: Boolean(p.exchanged_back),
         refunded_back: Boolean(p.refunded_back),
+        prepaid_parcels: [],
       };
+      for (const parcel of p.prepaid_parcels ?? []) if (!row.prepaid_parcels?.includes(parcel)) row.prepaid_parcels?.push(parcel);
       row.quantity += Number(p.quantity);
       row.total_egp = sumMoney([row.total_egp, Number(p.total_egp)]);
       rows.set(key, row);
@@ -399,6 +431,11 @@ export function Handover({ onClose }: { onClose: () => void }) {
                     <tr key={`${p.title}:${p.exchanged_back ? 1 : 0}${p.refunded_back ? 1 : 0}`}>
                       <td className="py-2 font-semibold">
                         <bdi>{backMarker(p, t) ? `${p.title} · ${backMarker(p, t)}` : p.title}</bdi>
+                        {p.prepaid_parcels?.length ? (
+                          <span className="block text-xs font-normal text-stone-500">
+                            {t('settlements.prepaidParcel')} <bdi className="tabular">{p.prepaid_parcels.join(', ')}</bdi>
+                          </span>
+                        ) : null}
                       </td>
                       <td className="tabular w-16 py-2 text-center font-bold">{p.quantity}</td>
                       <td className="tabular w-28 py-2 text-end font-semibold">{formatEGP(Number(p.total_egp), locale)}</td>

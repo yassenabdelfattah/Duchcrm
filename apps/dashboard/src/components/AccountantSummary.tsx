@@ -41,6 +41,8 @@ export interface ProductRow {
   exchanged_back?: boolean | null;
   /** A piece of a refund paid out of the statement's money: a minus row, worth the refund. */
   refunded_back?: boolean | null;
+  /** On a handover: parcels among these pieces whose shipping was paid in advance. */
+  prepaid_parcels?: string[] | null;
 }
 
 /** What a minus row is: a piece an exchange brought back, or one refunded out of the statement's money. */

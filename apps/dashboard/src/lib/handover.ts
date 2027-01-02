@@ -30,8 +30,11 @@ export const itemKey = (item: Pick<HandoverItem, 'source' | 'ref_id'>) => `${ite
 export interface HandoverDetails {
   /** Each statement: its reference and what it transferred. */
   statements: { id: string; reference: string | null; net_egp: number; goods_egp: number }[];
-  /** The statements' lines, with settlement_id. */
-  lines: (MessageLine & { settlement_id: string })[];
+  /**
+   * The statements' lines, with settlement_id. `shipping_prepaid_egp` is what
+   * the line's order paid for shipping in advance, when it did.
+   */
+  lines: (MessageLine & { settlement_id: string; order_id?: string | null; shipping_prepaid_egp?: number | null })[];
   /** The statements' products, with settlement_id. */
   statementProducts: (MessageProduct & { settlement_id: string })[];
   /** v_order_products: the pieces of orders paid another way; list_total_egp is at their price. */
@@ -95,7 +98,34 @@ export function handoverMessageInput(
     statements.push({ reference: statement.reference, net_egp: Number(statement.net_egp) });
     goods += Number(statement.goods_egp);
   }
-  for (const line of details.lines) if (statementIds.has(line.settlement_id)) lines.push(line);
+  // Shipping paid in advance pays the courier's fee on its parcel (the owner,
+  // 2027-01-02): the courier keeps the fee out of the goods and the advance
+  // makes them whole. With its statement, the advance is read as shipping
+  // collected with the parcel, so nothing is added or taken off and nothing
+  // is ours to cover. Handed over apart from it, the fee still is not ours.
+  const advanceOf = new Map<string, number>();
+  for (const item of picked) {
+    if (item.source === 'shipping_advance' && item.order_id) advanceOf.set(item.order_id, Number(item.amount_egp));
+  }
+  const withParcel = new Set<string>();
+  for (const line of details.lines) {
+    if (!statementIds.has(line.settlement_id)) continue;
+    const prepaid = line.outcome === 'delivered' ? Number(line.shipping_prepaid_egp ?? 0) : 0;
+    const here = line.order_id && !withParcel.has(line.order_id) ? advanceOf.get(line.order_id) : undefined;
+    if (prepaid <= 0) {
+      lines.push(line);
+    } else if (here !== undefined && line.order_id) {
+      withParcel.add(line.order_id);
+      lines.push({
+        ...line,
+        collected_egp: toPiastres(Number(line.collected_egp) + here),
+        net_egp: toPiastres(Number(line.net_egp) + here),
+        customer_shipping_egp: toPiastres(Number(line.customer_shipping_egp ?? 0) + here),
+      });
+    } else {
+      lines.push({ ...line, prepaid_apart_egp: prepaid });
+    }
+  }
   for (const product of details.statementProducts) {
     if (statementIds.has(product.settlement_id) && !product.refunded_back) products.push(product);
   }
@@ -143,7 +173,11 @@ export function handoverMessageInput(
   const advances = picked.filter((item) => item.source === 'shipping_advance');
   if (advances.length > 0) {
     const total = toPiastres(advances.reduce((sum, item) => sum + Number(item.amount_egp), 0));
-    lines.push(adjustment(label('shipping_advance'), total));
+    // Those read with their parcel above are already in its line.
+    const alone = toPiastres(
+      advances.reduce((sum, item) => sum + (item.order_id && withParcel.has(item.order_id) ? 0 : Number(item.amount_egp)), 0),
+    );
+    if (alone !== 0) lines.push(adjustment(label('shipping_advance'), alone));
     statements.push({ reference: label('shipping_advance'), net_egp: total });
   }
 

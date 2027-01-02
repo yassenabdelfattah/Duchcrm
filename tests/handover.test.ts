@@ -203,3 +203,51 @@ describe('handoverMessageInput', () => {
     expect(input.statements).toEqual([{ reference: 'المحل', net_egp: 700 }]);
   });
 });
+
+// A 1,500 jacket whose 80 shipping was paid by Instapay before it shipped:
+// the courier collected 1,500, kept its 80, and transferred 1,420.
+describe('shipping paid in advance on a delivered parcel', () => {
+  const prepaid: HandoverDetails = {
+    statements: [{ id: 's9', reference: 'CSHP--9', net_egp: 1420, goods_egp: 1500 }],
+    lines: [
+      { settlement_id: 's9', order_id: 'o9', shipping_prepaid_egp: 80, outcome: 'delivered', tracking_number: 'N900', order_number: '#9', collected_egp: 1500, fee_egp: 80, net_egp: 1420, note: null, customer_shipping_egp: 0 },
+    ],
+    statementProducts: [{ settlement_id: 's9', title: 'Grey Puffer Jacket', quantity: 1, total_egp: 1500, prepaid_parcels: ['N900'] }],
+    orderProducts: [],
+    refundProducts: [],
+  };
+  const say = (picked: HandoverItem[]) => {
+    const input = handoverMessageInput(picked, prepaid, label);
+    const text = accountantMessage(input.products, input.lines, t, input.goods, input.statements, { funded: true, extraGifts: input.extraGifts });
+    return { input, text };
+  };
+
+  it('hands over the price of the jacket, with nothing for us to cover', () => {
+    const { input, text } = say([item('courier_transfer', 's9', 1420), item('shipping_advance', 'o9', 80, 'o9')]);
+    expect(input.total).toBe(1500);
+    expect(input.shippingCovered).toBe(0);
+    expect(input.handedOver).toBe(1500);
+    expect(text.trim().split('\n').at(-1)).toMatch(/= 1,500$/);
+    // The two sums of money are named at the top; nothing is added or taken off below.
+    expect(text).not.toContain(t('settlements.additions'));
+    expect(text).not.toContain(t('settlements.debits'));
+  });
+
+  it('notes the parcel beside the product', () => {
+    const { text } = say([item('courier_transfer', 's9', 1420), item('shipping_advance', 'o9', 80, 'o9')]);
+    expect(text).toContain('N900');
+  });
+
+  it('still covers nothing when the advance was handed over before the statement', () => {
+    const { input, text } = say([item('courier_transfer', 's9', 1420)]);
+    expect(input.shippingCovered).toBe(0);
+    expect(input.handedOver).toBe(1420);
+    expect(text).toContain(`${t('settlements.prepaidApart')} = 80`);
+    expect(text.trim().split('\n').at(-1)).toMatch(/= 1,420$/);
+  });
+
+  it('adds an advance with no parcel on these statements as before', () => {
+    const { input } = say([item('shipping_advance', 'o5', 70, 'o5')]);
+    expect(input.handedOver).toBe(70);
+  });
+});
