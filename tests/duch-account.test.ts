@@ -52,4 +52,39 @@ describe('duchAccount', () => {
     });
     expect(result.extra).toBe(20);
   });
+
+  it('takes gifts out of the oldest gift money first, and keeps what is owed in the account', () => {
+    const december = { ...entry('gift_money', 11200, '2026-12-01'), description: 'december' };
+    const january = { ...entry('gift_money', 10000, '2026-12-31'), description: 'january' };
+    const result = duchAccount({
+      open: [{ amount_egp: 41900 }],
+      entries: [january, december, entry('expense', 2940)],
+      handovers: [{ closed_at: '2026-12-28T20:15:00Z', gift_fund_egp: 5300 }],
+      giftOwed: 4315,
+      counts: [{ id: 'c', counted_on: '2027-01-02', amount_egp: 55810, note: null, created_at: '2027-01-02T10:00:00Z' }],
+    });
+    expect(result.pools.map((pool) => [pool.entry.description, pool.paid, pool.owed, pool.left])).toEqual([
+      ['december', 5300, 4315, 1585],
+      ['january', 0, 0, 10000],
+    ]);
+    expect(result.giftHeld).toBe(15900);
+    expect(result.giftLeft).toBe(11585);
+    expect(result.expected).toBe(54860);
+    expect(result.extra).toBe(950);
+  });
+
+  it('spills into the next gift money when the oldest runs out', () => {
+    const result = duchAccount({
+      open: [],
+      entries: [entry('gift_money', 1000, '2026-12-01'), entry('gift_money', 500, '2027-01-01')],
+      handovers: [{ closed_at: '2026-12-20T12:00:00Z', gift_fund_egp: 800 }],
+      giftOwed: 900,
+      counts: [],
+    });
+    expect(result.pools.map((pool) => [pool.paid, pool.owed, pool.left])).toEqual([
+      [800, 200, 0],
+      [0, 700, -200],
+    ]);
+    expect(result.expected).toBe(700);
+  });
 });

@@ -4,8 +4,9 @@ import { Plus, Trash2 } from 'lucide-react';
 import { cairoDate, formatDate, formatEGP } from '@duch/shared';
 import { supabase } from '../lib/supabase';
 import { arabicError } from '../lib/errors';
-import { duchAccount, type AccountCount, type AccountEntry } from '../lib/duchAccount';
-import type { HandoverItem } from '../lib/handover';
+import { duchAccount, type AccountCount, type AccountEntry, type GiftPool } from '../lib/duchAccount';
+import { handoverMessageInput, type HandoverItem } from '../lib/handover';
+import { readDetails } from '../components/Handover';
 import { useLocale } from '../i18n';
 import { Button, Card, Code, ErrorNote, Field, Input, ListSkeleton, cx, toast } from '../components/ui';
 
@@ -27,6 +28,8 @@ interface Loaded {
   entries: AccountEntry[];
   handovers: { closed_at: string; gift_fund_egp: number | null }[];
   counts: AccountCount[];
+  /** The open handover's gift share, as the handover page works it out. */
+  giftOwed: number;
 }
 
 export function Account() {
@@ -47,9 +50,18 @@ export function Account() {
       setError(arabicError(failed));
       return;
     }
+    const rows = (open.data ?? []) as HandoverItem[];
+    let giftOwed = 0;
+    try {
+      giftOwed = handoverMessageInput(rows, await readDetails(rows), (key) => key).giftFund;
+    } catch (caught) {
+      setError(arabicError(caught as { message?: string }));
+      return;
+    }
     setError(null);
     setData({
-      open: (open.data ?? []) as HandoverItem[],
+      giftOwed,
+      open: rows,
       entries: (entries.data ?? []) as AccountEntry[],
       handovers: (handovers.data ?? []) as Loaded['handovers'],
       counts: (counts.data ?? []) as AccountCount[],
@@ -85,6 +97,7 @@ export function Account() {
 
       <Card className="space-y-2">
         <Row label={t('account.sales')} value={money(figures.sales)} />
+        {figures.giftOwed !== 0 ? <Row label={t('account.giftOwed')} value={money(figures.giftOwed)} /> : null}
         <Row label={t('account.giftLeft')} value={money(figures.giftLeft)} />
         <Row label={t('account.expensesOwed')} value={figures.expensesOwed === 0 ? money(0) : `− ${money(figures.expensesOwed)}`} />
         <Row strong label={t('account.expected')} value={money(figures.expected)} />
@@ -138,10 +151,11 @@ export function Account() {
       </Card>
 
       <Card className="space-y-3">
-        <Heading title={t('account.giftTitle')} total={money(figures.giftLeft)} help={t('account.giftHelp', { given: money(figures.giftIn), used: money(figures.giftUsed) })} />
+        <Heading title={t('account.giftTitle')} total={money(figures.giftLeft)} help={t('account.giftHelp', { given: money(figures.giftIn), used: money(figures.giftUsed), owed: money(figures.giftOwed) })} />
         <EntryForm kind="gift_money" placeholder={t('account.giftPlaceholder')} onSaved={load} />
         <EntryList
           entries={gifts}
+          pools={figures.pools}
           onRemove={(entry) => change(() => supabase.from('account_entries').delete().eq('id', entry.id))}
         />
       </Card>
@@ -312,15 +326,20 @@ function EntryForm({ kind, placeholder, onSaved }: { kind: AccountEntry['kind'];
 
 function EntryList({
   entries,
+  pools,
   onRemove,
   onSettle,
 }: {
   entries: AccountEntry[];
+  /** Gift money: what came out of each lot. */
+  pools?: GiftPool[];
   onRemove: (entry: AccountEntry) => void;
   onSettle?: (entry: AccountEntry) => void;
 }) {
   const { t, locale } = useLocale();
   if (entries.length === 0) return <p className="text-sm text-stone-500">{t('account.none')}</p>;
+  const poolOf = new Map((pools ?? []).map((pool) => [pool.entry.id, pool]));
+  const egp = (value: number) => formatEGP(value, locale);
   return (
     <ul className="divide-y divide-duch-line rounded-lg ring-1 ring-duch-line">
       {entries.map((entry) => (
@@ -328,6 +347,15 @@ function EntryList({
           <span className="w-24 text-xs text-stone-500">{formatDate(entry.happened_on, locale)}</span>
           <span className="min-w-[10rem] flex-1">
             <bdi>{entry.description}</bdi>
+            {poolOf.has(entry.id) ? (
+              <span className="block text-xs text-stone-500">
+                {t('account.giftPool', {
+                  paid: egp(poolOf.get(entry.id)!.paid),
+                  owed: egp(poolOf.get(entry.id)!.owed),
+                  left: egp(poolOf.get(entry.id)!.left),
+                })}
+              </span>
+            ) : null}
             {entry.settled_on ? (
               <span className="ms-2 text-xs font-semibold text-emerald-700">{t('account.paidBackOn', { day: formatDate(entry.settled_on, locale) })}</span>
             ) : null}
