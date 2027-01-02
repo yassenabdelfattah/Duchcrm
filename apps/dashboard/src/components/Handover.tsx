@@ -60,7 +60,8 @@ const chunks = (ids: string[], size = 80) => {
   return out;
 };
 
-async function readDetails(items: HandoverItem[]): Promise<HandoverDetails> {
+/** Also read by the Duch account page, for the open handover's gift share. */
+export async function readDetails(items: HandoverItem[]): Promise<HandoverDetails> {
   const statementIds = items.filter((item) => item.source === 'courier_transfer').map((item) => item.ref_id);
   const orderIds = [
     ...new Set(items.filter((item) => ORDER_SOURCES.includes(item.source) && item.order_id).map((item) => item.order_id as string)),

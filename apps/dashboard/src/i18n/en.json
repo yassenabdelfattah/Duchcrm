@@ -1382,7 +1382,8 @@
     "sync": "Sync",
     "staff": "Staff",
     "log": "Log",
-    "offers": "Offers"
+    "offers": "Offers",
+    "account": "Account"
   },
   "home": {
     "morning": "Good morning",
@@ -2136,7 +2137,7 @@
     "title": "Duch account",
     "help": "What should be in the bank account you keep for Duch, and why. Sales fill themselves from the handover list; you type the gift money the accountant gives and the expenses you paid.",
     "sales": "Sales money to hand over",
-    "giftLeft": "Gift money left",
+    "giftLeft": "Gift money left after that",
     "expensesOwed": "Expenses I paid, not paid back yet",
     "expected": "Should be in the account",
     "counted": "Actually in the account",
@@ -2153,7 +2154,7 @@
     "hideRows": "Hide the rows",
     "toHandover": "Open the handover",
     "giftTitle": "Gift money from the accountant",
-    "giftHelp": "Given {{given}} · taken by handovers {{used}}. Each handover's gift share comes out by itself.",
+    "giftHelp": "Given {{given}} · paid with closed handovers {{used}} · owed with the open handover {{owed}}. Gifts come out of the oldest gift money first.",
     "giftPlaceholder": "January gifts, say",
     "expensesTitle": "Expenses I paid, to get back",
     "expensesHelp": "Paid for Duch out of this account. They come off until the accountant pays them back.",
@@ -2167,6 +2168,8 @@
     "notPaidBack": "Not paid back",
     "paidBackOn": "paid back {{day}}",
     "remove": "Remove",
-    "countsTitle": "Earlier counts"
+    "countsTitle": "Earlier counts",
+    "giftOwed": "Gifts owed to the accountant (open handover)",
+    "giftPool": "paid {{paid}} · owed now {{owed}} · left {{left}}"
   }
 }
